@@ -3,5 +3,5 @@ __pycache__/
 *.pyc
 *.log
 .env
-config.py
+config_local.py
 minjust_checkpoint.txt
