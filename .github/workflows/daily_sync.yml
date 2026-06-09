@@ -2,21 +2,12 @@ name: Daily ООО Sync
 
 on:
   schedule:
-    - cron: '45 3 * * *'   # 09:45 Bishkek time (UTC+6) → 03:45 UTC
-  workflow_dispatch:         # ручной запуск из GitHub UI
+    - cron: '45 3 * * *'
+  workflow_dispatch:
 
 jobs:
   sync:
     runs-on: ubuntu-latest
-
-    env:
-      DATABASE_URL:       ${{ secrets.DATABASE_URL }}
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      TELEGRAM_CHAT_ID:   ${{ secrets.TELEGRAM_CHAT_ID }}
-
-    defaults:
-      run:
-        working-directory: ${{ github.workspace }}
 
     steps:
       - uses: actions/checkout@v4
@@ -29,10 +20,17 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Debug
-        run: pwd && ls -la && python -c "import sys; print(sys.path)"
+        run: |
+          echo "CWD: $(pwd)"
+          ls -la
+          python -c "import sys; print('sys.path:', sys.path)"
 
-      - name: Sync new companies from Minjust
-        run: PYTHONPATH=${{ github.workspace }} python main.py run companies
-
-      - name: Send Telegram digest
-        run: PYTHONPATH=${{ github.workspace }} python telegram_notify.py --token "$TELEGRAM_BOT_TOKEN" --chat "$TELEGRAM_CHAT_ID"
+      - name: Sync + Digest
+        env:
+          DATABASE_URL:       ${{ secrets.DATABASE_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID:   ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          export PYTHONPATH=$(pwd)
+          python main.py run companies
+          python telegram_notify.py --token "$TELEGRAM_BOT_TOKEN" --chat "$TELEGRAM_CHAT_ID"
