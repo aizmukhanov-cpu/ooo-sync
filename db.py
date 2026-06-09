@@ -211,6 +211,64 @@ async def upsert_tax_payments(records: List[dict]) -> tuple:
     return new_count, updated_count
 
 
+# ── Payment categories ────────────────────────────────────────────────────────
+
+async def upsert_payment_categories(records: List[dict]) -> int:
+    """
+    records — список dict(tin, year, total_som, categories).
+    categories = {cat_name: {"sum": float, "count": int}}
+    Возвращает кол-во строк записанных в ooo_payment_categories.
+    """
+    if not records:
+        return 0
+
+    pool  = get_pool()
+    count = 0
+
+    async with pool.acquire() as conn:
+        for rec in records:
+            cats = rec.get("categories") or {}
+            if not cats:
+                continue
+            for cat_name, agg in cats.items():
+                await conn.execute(
+                    """
+                    INSERT INTO ooo_payment_categories
+                        (tin, year, category, total_som, transaction_count)
+                    VALUES ($1,$2,$3,$4,$5)
+                    ON CONFLICT (tin, year, category) DO UPDATE SET
+                        total_som         = EXCLUDED.total_som,
+                        transaction_count = EXCLUDED.transaction_count,
+                        last_updated_at   = now()
+                    """,
+                    rec["tin"], rec["year"], cat_name,
+                    float(agg["sum"]), int(agg["count"]),
+                )
+                count += 1
+
+    return count
+
+
+async def get_category_totals(year: int) -> List[dict]:
+    """Суммарные платежи по категориям за год."""
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT category,
+                   SUM(total_som)         AS total_som,
+                   SUM(transaction_count) AS tx_count,
+                   COUNT(DISTINCT tin)    AS company_count
+            FROM ooo_payment_categories
+            WHERE year = $1
+            GROUP BY category
+            ORDER BY total_som DESC
+            """,
+            year,
+        )
+        return [dict(r) for r in rows]
+
+
 # ── Sync log ──────────────────────────────────────────────────────────────────
 
 async def start_sync_log(sync_type: str, date_from=None, date_to=None) -> int:

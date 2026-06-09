@@ -32,5 +32,6 @@ jobs:
           TELEGRAM_CHAT_ID:   ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           export PYTHONPATH=$(pwd)
+          python main.py setup
           python main.py run companies
           python telegram_notify.py --token "$TELEGRAM_BOT_TOKEN" --chat "$TELEGRAM_CHAT_ID"

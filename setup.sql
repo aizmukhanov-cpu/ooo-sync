@@ -68,6 +68,21 @@ CREATE TABLE IF NOT EXISTS ooo_company_changes (
 CREATE INDEX IF NOT EXISTS idx_ooo_changes_tin  ON ooo_company_changes (tin);
 CREATE INDEX IF NOT EXISTS idx_ooo_changes_date ON ooo_company_changes (change_date);
 
+-- 5. Разбивка платежей по категориям (tin + year + category)
+CREATE TABLE IF NOT EXISTS ooo_payment_categories (
+    tin                 VARCHAR(14)  NOT NULL,
+    year                SMALLINT     NOT NULL,
+    category            VARCHAR(50)  NOT NULL,
+    total_som           NUMERIC(18,2) NOT NULL DEFAULT 0,
+    transaction_count   INT          NOT NULL DEFAULT 0,
+    last_updated_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    PRIMARY KEY (tin, year, category)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ooo_paycat_tin  ON ooo_payment_categories (tin);
+CREATE INDEX IF NOT EXISTS idx_ooo_paycat_year ON ooo_payment_categories (year);
+CREATE INDEX IF NOT EXISTS idx_ooo_paycat_cat  ON ooo_payment_categories (category);
+
 -- ============================================================
 -- Служебная таблица — checkpoint (последняя дата выгрузки)
 -- ============================================================

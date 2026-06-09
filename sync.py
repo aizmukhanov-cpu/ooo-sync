@@ -121,6 +121,7 @@ async def refresh_tax_current(year: int | None = None) -> dict:
                 progress_cb=progress if i == 0 else None,
             )
             n, u = await db.upsert_tax_payments(records)
+            await db.upsert_payment_categories(records)
             total_new += n
             total_upd += u
 
@@ -167,6 +168,7 @@ async def full_tax_refresh() -> dict:
                 concurrency=config.BUDGET_CONCURRENCY,
             )
             n, u = await db.upsert_tax_payments(records)
+            await db.upsert_payment_categories(records)
             total_new += n
             total_upd += u
             log.info("  Батч %d/%d: +%d новых, ~%d обновлено", i//batch_size+1, -(-len(tins)//batch_size), n, u)

@@ -91,6 +91,23 @@ async def _get_db_stats(conn: asyncpg.Connection) -> dict:
     tax_total_cur = await conn.fetchval(
         "SELECT COALESCE(SUM(total_som), 0) FROM ooo_tax_payments WHERE year = EXTRACT(YEAR FROM CURRENT_DATE)::int"
     )
+
+    cur_year = date.today().year
+    cat_rows = await conn.fetch(
+        """
+        SELECT category,
+               SUM(total_som)         AS total_som,
+               SUM(transaction_count) AS tx_count,
+               COUNT(DISTINCT tin)    AS company_count
+        FROM ooo_payment_categories
+        WHERE year = $1
+        GROUP BY category
+        ORDER BY total_som DESC
+        LIMIT 15
+        """,
+        cur_year,
+    )
+
     return {
         "total":         total,
         "registered":    registered,
@@ -98,6 +115,7 @@ async def _get_db_stats(conn: asyncpg.Connection) -> dict:
         "liquidated":    liquidated,
         "with_tax":      with_tax,
         "tax_total_cur": float(tax_total_cur),
+        "categories":    [dict(r) for r in cat_rows],
     }
 
 
@@ -184,8 +202,17 @@ def build_digest(
     lines.append("")
     lines.append(f"💰 <b>Платежи в бюджет {cur_year}:</b>")
     lines.append(f"   Компаний с платежами: <b>{stats['with_tax']:,}</b>")
-    lines.append(f"   Сумма: <b>{stats['tax_total_cur']:,.0f}</b> сом")
-    lines.append(f"   <i>(налоги, таможня, соц. фонды)</i>")
+    lines.append(f"   Итого: <b>{stats['tax_total_cur']:,.0f}</b> сом")
+
+    categories = stats.get("categories") or []
+    if categories:
+        lines.append("")
+        lines.append("   <b>По категориям:</b>")
+        for cat in categories:
+            cat_name  = cat["category"]
+            cat_total = float(cat["total_som"])
+            pct = cat_total / stats["tax_total_cur"] * 100 if stats["tax_total_cur"] else 0
+            lines.append(f"   • {cat_name}: <b>{cat_total:,.0f}</b> сом ({pct:.1f}%)")
 
     # ── Итоги синхронизации (мелким)
     if sync_result:
