@@ -182,9 +182,10 @@ def build_digest(
     lines.append(f"   🔄 Перерегистрированных: <b>{stats['reregistered']:,}</b>")
     lines.append(f"   🔴 Ликвидированных: <b>{stats['liquidated']:,}</b>")
     lines.append("")
-    lines.append(f"💰 <b>Налоги {cur_year}:</b>")
-    lines.append(f"   Компаний с данными: <b>{stats['with_tax']:,}</b>")
+    lines.append(f"💰 <b>Платежи в бюджет {cur_year}:</b>")
+    lines.append(f"   Компаний с платежами: <b>{stats['with_tax']:,}</b>")
     lines.append(f"   Сумма: <b>{stats['tax_total_cur']:,.0f}</b> сом")
+    lines.append(f"   <i>(налоги, таможня, соц. фонды)</i>")
 
     # ── Итоги синхронизации (мелким)
     if sync_result:
