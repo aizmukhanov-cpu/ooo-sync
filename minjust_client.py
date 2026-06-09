@@ -12,6 +12,14 @@ import logging
 from datetime import date, timedelta
 from typing import AsyncIterator, List, Optional
 
+def _parse_date(s) -> Optional[date]:
+    if not s:
+        return None
+    try:
+        return date.fromisoformat(str(s)[:10])
+    except ValueError:
+        return None
+
 log = logging.getLogger(__name__)
 
 BASE_URL  = "https://online.minjust.gov.kg/register/api/v1/record"
@@ -31,22 +39,28 @@ def tin_for_date(d: date) -> str:
 
 def parse_record(raw: dict) -> dict:
     """Нормализует сырую запись из Minjust в плоский dict."""
+    full_name = raw.get("fullName") or {}
+    number    = raw.get("number", "")
+    executive = (raw.get("executive") or "").rstrip(" -").strip()
+    # Извлекаем орг-форму из конца рег. номера (напр. "329789-3301-ООО" → "ООО")
+    parts = number.rsplit("-", 1)
+    legal_form = parts[-1].strip() if len(parts) > 1 else ""
     return {
-        "tin":                 raw.get("tin", "").strip(),
-        "registration_date":   raw.get("registrationDate"),
-        "registration_number": raw.get("registrationNumber"),
-        "legal_form":          raw.get("legalForm"),
-        "name_ru":             raw.get("nameRu"),
-        "name_ky":             raw.get("nameKy"),
-        "name_en":             raw.get("nameEn"),
-        "executive":           raw.get("executive"),
-        "state":               raw.get("state"),
-        "stat_no":             raw.get("statNo"),
+        "tin":                 (raw.get("tin") or "").strip(),
+        "registration_date":   _parse_date(raw.get("orderDate")),
+        "registration_number": number,
+        "legal_form":          legal_form,
+        "name_ru":             full_name.get("ru") or "",
+        "name_ky":             full_name.get("ky") or "",
+        "name_en":             full_name.get("en") or "",
+        "executive":           executive,
+        "state":               raw.get("state") or "",
+        "stat_no":             raw.get("statNo") or "",
     }
 
 
 async def _fetch_page(session: aiohttp.ClientSession, tin: str, page: int) -> Optional[dict]:
-    url = f"{BASE_URL}?tin={tin}&page={page}&pageSize={PAGE_SIZE}"
+    url = f"{BASE_URL}?tin={tin}&operator=AND&page={page}&size={PAGE_SIZE}"
     for attempt in range(RETRIES):
         try:
             async with session.get(url, timeout=aiohttp.ClientTimeout(total=20)) as resp:
@@ -66,14 +80,14 @@ async def fetch_date(session: aiohttp.ClientSession, d: date) -> List[dict]:
     """Выгружает все компании, зарегистрированные в дату d."""
     tin = tin_for_date(d)
     records = []
-    page = 1
+    page = 0
 
     while True:
         data = await _fetch_page(session, tin, page)
         if data is None:
             break
 
-        content = data if isinstance(data, list) else data.get("content") or []
+        content = data.get("content") or []
         if not content:
             break
 
@@ -82,12 +96,8 @@ async def fetch_date(session: aiohttp.ClientSession, d: date) -> List[dict]:
             if rec["tin"]:
                 records.append(rec)
 
-        # Пагинация
-        if isinstance(data, list) or len(content) < PAGE_SIZE:
-            break
-
-        total_pages = data.get("totalPages")
-        if total_pages and page >= total_pages:
+        total_pages = data.get("totalPages", 1)
+        if page + 1 >= total_pages:
             break
 
         page += 1
