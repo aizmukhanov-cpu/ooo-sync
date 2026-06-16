@@ -11,12 +11,20 @@ from datetime import date, timedelta
 from typing import List, Optional
 
 import asyncpg
+from zoneinfo import ZoneInfo
 import config
 
 log = logging.getLogger(__name__)
 
 TELEGRAM_API = "https://api.telegram.org/bot{token}/sendMessage"
 MAX_MESSAGE_LEN = 4096   # лимит Telegram
+
+_BISHKEK = ZoneInfo("Asia/Bishkek")
+
+
+def _today_bishkek() -> date:
+    from datetime import datetime
+    return datetime.now(_BISHKEK).date()
 
 
 # ── Отправка сообщения ────────────────────────────────────────────────────────
@@ -92,7 +100,7 @@ async def _get_db_stats(conn: asyncpg.Connection) -> dict:
         "SELECT COALESCE(SUM(total_som), 0) FROM ooo_tax_payments WHERE year = EXTRACT(YEAR FROM CURRENT_DATE)::int"
     )
 
-    cur_year = date.today().year
+    cur_year = _today_bishkek().year
     cat_rows = await conn.fetch(
         """
         SELECT category,
@@ -193,7 +201,7 @@ def build_digest(
     lines.append("")
 
     # ── Общая статистика базы
-    cur_year = date.today().year
+    cur_year = _today_bishkek().year
     lines.append("📈 <b>База данных:</b>")
     lines.append(f"   Всего: <b>{stats['total']:,}</b> компаний")
     lines.append(f"   🟢 Действующих: <b>{stats['registered']:,}</b>")
@@ -239,7 +247,7 @@ async def send_daily_digest(
     target_date — дата регистраций (по умолчанию вчера).
     """
     if target_date is None:
-        target_date = date.today() - timedelta(days=1)
+        target_date = _today_bishkek() - timedelta(days=1)
 
     conn = await asyncpg.connect(dsn)
     try:
