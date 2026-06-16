@@ -45,12 +45,56 @@ _CATEGORIES = [
 ]
 
 
+CATEGORY_GROUPS: dict[str, str] = {
+    "НДС":                 "Налоговые",
+    "Налог на доход":      "Налоговые",
+    "Налог с продаж":      "Налоговые",
+    "Акциз":               "Налоговые",
+    "Налог на имущество":  "Налоговые",
+    "Земельный налог":     "Налоговые",
+    "Патент":              "Налоговые",
+    "Таможня":             "Налоговые",
+    "Пенсионный фонд":     "Соц. отчисления",
+    "Мед. страхование":    "Соц. отчисления",
+    "Фонд оздоровления":   "Соц. отчисления",
+    "Соц. страхование":    "Соц. отчисления",
+    "Госпошлина/Лицензии": "Неналоговые",
+    "Прочее":              "Неналоговые",
+}
+
+GROUP_ORDER = ["Налоговые", "Соц. отчисления", "Неналоговые"]
+
+GROUP_ICONS = {
+    "Налоговые":       "🧾",
+    "Соц. отчисления": "👥",
+    "Неналоговые":     "📋",
+}
+
+
 def categorize(description: str) -> str:
     d = description.lower()
     for cat, keywords in _CATEGORIES:
         if any(k in d for k in keywords):
             return cat
     return "Прочее"
+
+
+def group_categories(cats: list[dict]) -> dict[str, dict]:
+    """
+    Группирует список категорий по группам.
+    cats — [{category, total_som, ...}]
+    Возвращает {group_name: {total, items: [...]}}
+    """
+    result: dict[str, dict] = {}
+    for cat in cats:
+        g = CATEGORY_GROUPS.get(cat["category"], "Неналоговые")
+        if g not in result:
+            result[g] = {"total": 0.0, "items": []}
+        result[g]["total"] += float(cat.get("total_som", 0))
+        result[g]["items"].append(cat)
+    for g in result.values():
+        g["items"].sort(key=lambda x: -float(x.get("total_som", 0)))
+    return result
 
 
 # ── HTTP запросы ──────────────────────────────────────────────────────────────

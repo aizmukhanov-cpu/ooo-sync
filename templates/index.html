@@ -456,29 +456,51 @@ function buildModal(data) {
       </tr>`).join("")
     : `<tr><td colspan="3" style="text-align:center;color:#9ca3af;padding:16px">Нет данных</td></tr>`;
 
-  // ── Categories for current year ──
+  // ── Categories for current year — grouped ──
   const yearCats = data.categories.filter(x=>x.year===curYear);
   let catsHtml = "";
   if (yearCats.length) {
-    const total = yearCats.reduce((s,x)=>s+x.total_som, 0);
-    const catRows = yearCats.map(cat=>{
-      const pct = total>0 ? (cat.total_som/total*100) : 0;
-      const barW = Math.round(pct);
-      return `<tr>
-        <td>${esc(cat.category)}</td>
-        <td class="r" style="font-weight:500">${fmt(cat.total_som)}</td>
-        <td class="r" style="min-width:70px">
-          <div style="font-size:12px;color:#6b7280">${pct.toFixed(1)}%</div>
-          <div class="cat-bar" style="width:${barW}%"></div>
-        </td>
+    const totalAll = yearCats.reduce((s,x)=>s+x.total_som, 0);
+    const groupOrder = data.group_order || ["Налоговые","Соц. отчисления","Неналоговые"];
+    const groupIcons = data.group_icons || {};
+    const grouped = {};
+    yearCats.forEach(cat=>{
+      const g = cat.group || "Неналоговые";
+      if (!grouped[g]) grouped[g]={total:0,items:[]};
+      grouped[g].total += cat.total_som;
+      grouped[g].items.push(cat);
+    });
+    let rows = "";
+    groupOrder.forEach(gname=>{
+      if (!grouped[gname]) return;
+      const gdata = grouped[gname];
+      const gpct = totalAll>0 ? (gdata.total/totalAll*100).toFixed(1) : 0;
+      const icon = groupIcons[gname]||"📋";
+      rows += `<tr style="background:#f9fafb">
+        <td colspan="2" style="font-weight:600;font-size:12px;color:#374151;padding:8px 14px">${icon} ${esc(gname)}</td>
+        <td class="r" style="font-weight:600;font-size:12px;padding:8px 14px">${fmt(gdata.total)}</td>
+        <td class="r" style="font-size:12px;color:#6b7280;padding:8px 14px">${gpct}%</td>
       </tr>`;
-    }).join("");
+      gdata.items.sort((a,b)=>b.total_som-a.total_som).forEach(cat=>{
+        const pct = totalAll>0?(cat.total_som/totalAll*100).toFixed(1):0;
+        const barW = Math.min(100,Math.round(cat.total_som/totalAll*100));
+        rows += `<tr>
+          <td style="padding-left:24px;color:#9ca3af;font-size:12px">↳</td>
+          <td>${esc(cat.category)}</td>
+          <td class="r" style="font-weight:500">${fmt(cat.total_som)}</td>
+          <td class="r" style="min-width:80px">
+            <span style="font-size:11px;color:#9ca3af">${pct}%</span>
+            <div class="cat-bar" style="width:${barW}%"></div>
+          </td>
+        </tr>`;
+      });
+    });
     catsHtml = `
     <div class="info-card">
-      <div class="info-card-header">Разбивка по категориям — ${curYear}</div>
+      <div class="info-card-header">Разбивка платежей — ${curYear}</div>
       <table class="mini-table">
-        <thead><tr><th>Категория</th><th class="r">Сумма (сом)</th><th class="r">Доля</th></tr></thead>
-        <tbody>${catRows}</tbody>
+        <thead><tr><th></th><th>Категория</th><th class="r">Сумма (сом)</th><th class="r">Доля</th></tr></thead>
+        <tbody>${rows}</tbody>
       </table>
     </div>`;
   }

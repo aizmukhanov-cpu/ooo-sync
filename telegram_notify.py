@@ -13,10 +13,20 @@ from typing import List, Optional
 import asyncpg
 from zoneinfo import ZoneInfo
 import config
+from budget_client import CATEGORY_GROUPS, GROUP_ORDER, GROUP_ICONS, group_categories
 
 log = logging.getLogger(__name__)
 
 TELEGRAM_API = "https://api.telegram.org/bot{token}/sendMessage"
+
+
+def _fmt_mlrd(n) -> str:
+    n = float(n or 0)
+    if n >= 1_000_000_000:
+        return f"{n / 1_000_000_000:.1f} млрд"
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.0f} млн"
+    return f"{n:,.0f}"
 MAX_MESSAGE_LEN = 4096   # лимит Telegram
 
 _BISHKEK = ZoneInfo("Asia/Bishkek")
@@ -208,19 +218,28 @@ def build_digest(
     lines.append(f"   🔄 Перерегистрированных: <b>{stats['reregistered']:,}</b>")
     lines.append(f"   🔴 Ликвидированных: <b>{stats['liquidated']:,}</b>")
     lines.append("")
+    total_cur = stats["tax_total_cur"]
     lines.append(f"💰 <b>Платежи в бюджет {cur_year}:</b>")
-    lines.append(f"   Компаний с платежами: <b>{stats['with_tax']:,}</b>")
-    lines.append(f"   Итого: <b>{stats['tax_total_cur']:,.0f}</b> сом")
+    lines.append(f"   Компаний: <b>{stats['with_tax']:,}</b>  |  Итого: <b>{_fmt_mlrd(total_cur)}</b>")
 
     categories = stats.get("categories") or []
-    if categories:
+    if categories and total_cur > 0:
+        grouped = group_categories(categories)
         lines.append("")
-        lines.append("   <b>По категориям:</b>")
-        for cat in categories:
-            cat_name  = cat["category"]
-            cat_total = float(cat["total_som"])
-            pct = cat_total / stats["tax_total_cur"] * 100 if stats["tax_total_cur"] else 0
-            lines.append(f"   • {cat_name}: <b>{cat_total:,.0f}</b> сом ({pct:.1f}%)")
+        for gname in GROUP_ORDER:
+            if gname not in grouped:
+                continue
+            gdata = grouped[gname]
+            icon  = GROUP_ICONS.get(gname, "📋")
+            gpct  = gdata["total"] / total_cur * 100
+            lines.append(
+                f"   {icon} <b>{gname}: {_fmt_mlrd(gdata['total'])}</b> ({gpct:.1f}%)"
+            )
+            for cat in gdata["items"]:
+                cpct = float(cat["total_som"]) / total_cur * 100
+                lines.append(
+                    f"      • {cat['category']}: {_fmt_mlrd(cat['total_som'])} ({cpct:.1f}%)"
+                )
 
     # ── Итоги синхронизации (мелким)
     if sync_result:

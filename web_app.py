@@ -17,6 +17,7 @@ import psycopg2.extras
 import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
 import config
+from budget_client import CATEGORY_GROUPS, GROUP_ORDER, GROUP_ICONS
 
 app = Flask(__name__)
 app.config["JSON_SORT_KEYS"] = False
@@ -188,11 +189,17 @@ def company_detail(tin):
         )
         history = [clean_row(dict(r)) for r in cur.fetchall()]
 
+        # Добавляем группу к каждой категории
+        for cat in cats:
+            cat["group"] = CATEGORY_GROUPS.get(cat["category"], "Неналоговые")
+
         return jsonify({
-            "company":    clean_row(dict(comp)),
-            "taxes":      taxes,
-            "categories": cats,
-            "history":    history,
+            "company":      clean_row(dict(comp)),
+            "taxes":        taxes,
+            "categories":   cats,
+            "history":      history,
+            "group_order":  GROUP_ORDER,
+            "group_icons":  GROUP_ICONS,
         })
     finally:
         conn.close()
