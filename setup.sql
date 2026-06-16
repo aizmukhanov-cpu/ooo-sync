@@ -83,6 +83,20 @@ CREATE INDEX IF NOT EXISTS idx_ooo_paycat_tin  ON ooo_payment_categories (tin);
 CREATE INDEX IF NOT EXISTS idx_ooo_paycat_year ON ooo_payment_categories (year);
 CREATE INDEX IF NOT EXISTS idx_ooo_paycat_cat  ON ooo_payment_categories (category);
 
+-- 6. Обогащённые регистрационные данные (из legal.forexkg.info — парсинг ПДФ Минюста)
+CREATE TABLE IF NOT EXISTS ooo_registration_details (
+    tin                       VARCHAR(14)  PRIMARY KEY,
+    oked_code                 VARCHAR(20),
+    main_activity             TEXT,
+    address                   TEXT,
+    phone                     VARCHAR(50),
+    email                     VARCHAR(200),
+    ownership_form            VARCHAR(100),
+    has_foreign_participation BOOLEAN,
+    founders_json             JSONB,
+    fetched_at                TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
 -- ============================================================
 -- Служебная таблица — checkpoint (последняя дата выгрузки)
 -- ============================================================

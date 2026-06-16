@@ -4,6 +4,7 @@ Flask web-сервис для поиска реестра ООО.
 PythonAnywhere: wsgi.py импортирует app из этого файла.
 """
 import io
+import json
 import os
 import sys
 from datetime import date
@@ -15,6 +16,7 @@ from flask import Flask, jsonify, render_template, request, send_file
 import psycopg2
 import psycopg2.extras
 import openpyxl
+import requests as http_req
 from openpyxl.styles import Alignment, Font, PatternFill
 import config
 from budget_client import CATEGORY_GROUPS, GROUP_ORDER, GROUP_ICONS
@@ -91,6 +93,99 @@ def build_where(q, state, form, tax_min, tax_max):
 
     where = " AND ".join(conditions) if conditions else "TRUE"
     return where, params
+
+
+LEGAL_KG_API     = "https://legal.forexkg.info/api/v1"
+LEGAL_KG_TIMEOUT = 4  # seconds
+
+
+def _fetch_legal_details(tin: str) -> dict | None:
+    """Fetch enriched registration data from legal.forexkg.info (2 API calls)."""
+    try:
+        r = http_req.get(
+            f"{LEGAL_KG_API}/organizations",
+            params={"search": tin, "page": 1, "size": 1},
+            timeout=LEGAL_KG_TIMEOUT,
+        )
+        if r.status_code != 200:
+            return None
+        items = r.json().get("items", [])
+        if not items or items[0].get("tin") != tin:
+            return None
+
+        org_id = items[0]["id"]
+        r2 = http_req.get(f"{LEGAL_KG_API}/organizations/{org_id}", timeout=LEGAL_KG_TIMEOUT)
+        if r2.status_code != 200:
+            return None
+
+        rec = r2.json()
+        d   = rec.get("details") or {}
+        founders = []
+        for f in (rec.get("founders") or []):
+            name = f.get("name", "")
+            if not name or "Сведения о бенефициарном" in name:
+                continue
+            name = (name
+                    .replace("Учредитель Ф.И.О. ", "")
+                    .replace("Учредитель юридического лица ", "")
+                    .strip())
+            if name:
+                founders.append(name)
+
+        return {
+            "oked_code":              d.get("oked_code"),
+            "main_activity":          d.get("main_activity"),
+            "address":                d.get("address_full"),
+            "phone":                  d.get("phone"),
+            "email":                  d.get("email"),
+            "ownership_form":         d.get("ownership_form"),
+            "has_foreign_participation": d.get("has_foreign_participation"),
+            "founders":               founders,
+        }
+    except Exception:
+        return None
+
+
+def _get_or_cache_legal(conn, tin: str) -> dict | None:
+    """Return cached legal details from DB; fetch and cache on miss."""
+    cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cur.execute(
+        "SELECT oked_code, main_activity, address, phone, email, "
+        "ownership_form, has_foreign_participation, founders_json "
+        "FROM ooo_registration_details WHERE tin = %s",
+        (tin,),
+    )
+    row = cur.fetchone()
+    if row:
+        d = dict(row)
+        fj = d.pop("founders_json", None)
+        d["founders"] = fj if isinstance(fj, list) else (json.loads(fj) if fj else [])
+        return d
+
+    details = _fetch_legal_details(tin)
+    if details:
+        try:
+            cur.execute("""
+                INSERT INTO ooo_registration_details
+                  (tin, oked_code, main_activity, address, phone, email,
+                   ownership_form, has_foreign_participation, founders_json)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (tin) DO UPDATE SET
+                  oked_code=EXCLUDED.oked_code, main_activity=EXCLUDED.main_activity,
+                  address=EXCLUDED.address, phone=EXCLUDED.phone, email=EXCLUDED.email,
+                  ownership_form=EXCLUDED.ownership_form,
+                  has_foreign_participation=EXCLUDED.has_foreign_participation,
+                  founders_json=EXCLUDED.founders_json, fetched_at=NOW()
+            """, (
+                tin, details["oked_code"], details["main_activity"],
+                details["address"], details["phone"], details["email"],
+                details["ownership_form"], details["has_foreign_participation"],
+                json.dumps(details["founders"], ensure_ascii=False),
+            ))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+    return details
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -193,6 +288,9 @@ def company_detail(tin):
         for cat in cats:
             cat["group"] = CATEGORY_GROUPS.get(cat["category"], "Неналоговые")
 
+        # Обогащённые регистрационные данные (кэшируем в БД)
+        legal = _get_or_cache_legal(conn, tin)
+
         return jsonify({
             "company":      clean_row(dict(comp)),
             "taxes":        taxes,
@@ -200,6 +298,7 @@ def company_detail(tin):
             "history":      history,
             "group_order":  GROUP_ORDER,
             "group_icons":  GROUP_ICONS,
+            "legal":        legal,
         })
     finally:
         conn.close()

@@ -521,6 +521,36 @@ function buildModal(data) {
     </div>`;
   }
 
+  // ── Legal / registration details (from legal.forexkg.info) ──
+  let legalHtml = "";
+  if (data.legal) {
+    const L = data.legal;
+    const rows = [];
+    if (L.oked_code || L.main_activity)
+      rows.push(`<tr><td>ОКЭД</td><td><b>${esc(L.oked_code||"")}</b>${L.main_activity ? " — "+esc(L.main_activity) : ""}</td></tr>`);
+    if (L.address)
+      rows.push(`<tr><td>Адрес</td><td>${esc(L.address)}</td></tr>`);
+    if (L.phone)
+      rows.push(`<tr><td>Телефон</td><td>${esc(L.phone)}</td></tr>`);
+    if (L.email)
+      rows.push(`<tr><td>Email</td><td>${esc(L.email)}</td></tr>`);
+    if (L.ownership_form)
+      rows.push(`<tr><td>Форма собственности</td><td>${esc(L.ownership_form)}</td></tr>`);
+    if (L.has_foreign_participation)
+      rows.push(`<tr><td>Иностранное участие</td><td>Да</td></tr>`);
+    const founders = L.founders || [];
+    if (founders.length)
+      rows.push(`<tr><td style="vertical-align:top">Учредители</td><td>${founders.map(f=>`<div>${esc(f)}</div>`).join("")}</td></tr>`);
+
+    if (rows.length) {
+      legalHtml = `
+      <div class="info-card" style="margin-bottom:16px">
+        <div class="info-card-header">Регистрационные данные <span style="font-weight:400;font-size:11px;color:#9ca3af;margin-left:6px">— из PDF Минюста</span></div>
+        <table class="info-table"><tbody>${rows.join("")}</tbody></table>
+      </div>`;
+    }
+  }
+
   // ── History ──
   let histHtml = "";
   if (data.history.length) {
@@ -572,6 +602,7 @@ function buildModal(data) {
       </table>
     </div>
   </div>
+  ${legalHtml}
   ${catsHtml}
   ${histHtml}`;
 }
