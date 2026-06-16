@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Реестр ООО — MBank</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<style>
+:root { --blue: #1a56db; --blue-light: #ebf0ff; }
+
+body { background: #f3f4f6; font-size: 14px; }
+
+/* ── Navbar ── */
+.top-bar {
+  background: var(--blue);
+  padding: 0 16px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  box-shadow: 0 1px 4px rgba(0,0,0,.2);
+}
+.top-bar-brand {
+  color: #fff;
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -.2px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.top-bar-info { color: rgba(255,255,255,.65); font-size: 12px; }
+
+/* ── Filter bar ── */
+.filter-bar {
+  background: #fff;
+  border-bottom: 1px solid #e5e7eb;
+  padding: 10px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.filter-bar .form-control,
+.filter-bar .form-select {
+  font-size: 13px;
+  height: 34px;
+  border-color: #d1d5db;
+}
+.filter-bar .form-control:focus,
+.filter-bar .form-select:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(26,86,219,.12);
+}
+#q { min-width: 260px; border-radius: 6px 0 0 6px; border-right: none; }
+.btn-search {
+  background: var(--blue);
+  color: #fff;
+  border: 1px solid var(--blue);
+  border-radius: 0 6px 6px 0;
+  padding: 0 14px;
+  height: 34px;
+  font-size: 13px;
+}
+.btn-search:hover { background: #1648c0; }
+
+/* ── Results info bar ── */
+.info-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 16px;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+/* ── Table ── */
+.main-table { background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.06); overflow: hidden; margin: 0 16px 16px; }
+.main-table table { margin: 0; }
+.main-table thead th {
+  background: #f9fafb;
+  color: #6b7280;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  border-bottom: 1px solid #e5e7eb;
+  padding: 10px 12px;
+  white-space: nowrap;
+}
+.main-table tbody td { padding: 10px 12px; vertical-align: middle; border-bottom: 1px solid #f3f4f6; }
+.main-table tbody tr:last-child td { border-bottom: none; }
+.main-table tbody tr:hover { background: #f5f7ff; cursor: pointer; }
+.name-cell { font-weight: 500; color: #111827; max-width: 300px; }
+.tin-cell { font-family: monospace; font-size: 12px; color: #6b7280; white-space: nowrap; }
+.tax-cell { font-variant-numeric: tabular-nums; text-align: right; font-weight: 500; white-space: nowrap; }
+.tax-zero { color: #9ca3af; font-weight: 400; }
+.tx-cell { text-align: right; color: #9ca3af; font-size: 12px; }
+.exec-cell { color: #374151; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.date-cell { color: #6b7280; white-space: nowrap; font-size: 12px; }
+
+/* ── Badges ── */
+.lf-badge {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #f3f4f6;
+  color: #374151;
+  white-space: nowrap;
+}
+.st-badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.st-REGISTERED   { background: #d1fae5; color: #065f46; }
+.st-REREGISTERED { background: #dbeafe; color: #1e40af; }
+.st-LIQUIDATED   { background: #fee2e2; color: #991b1b; }
+
+/* ── Pagination ── */
+.pager { display: flex; gap: 4px; align-items: center; }
+.pager button {
+  border: 1px solid #d1d5db;
+  background: #fff;
+  color: #374151;
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.pager button:hover { background: #f3f4f6; }
+.pager button.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+.pager button:disabled { opacity: .4; cursor: default; }
+.pager .dots { color: #9ca3af; padding: 0 2px; }
+
+/* ── Loading ── */
+#spinner { display: none; align-items: center; gap: 6px; color: #6b7280; font-size: 12px; }
+.spinner-border { width: 14px; height: 14px; border-width: 2px; }
+
+/* ── Modal ── */
+.modal-xl { max-width: 920px; }
+.modal-header { border-bottom: 1px solid #e5e7eb; padding: 14px 20px; }
+.modal-title { font-size: 15px; font-weight: 600; color: #111827; }
+.modal-body { padding: 20px; background: #f9fafb; }
+.info-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; margin-bottom: 16px; }
+.info-card-header {
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+}
+.info-table { width: 100%; }
+.info-table td { padding: 7px 14px; border-bottom: 1px solid #f3f4f6; font-size: 13px; }
+.info-table td:first-child { color: #6b7280; width: 140px; }
+.info-table tr:last-child td { border-bottom: none; }
+.mini-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mini-table th { background: #f9fafb; color: #6b7280; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .3px; padding: 7px 14px; border-bottom: 1px solid #e5e7eb; }
+.mini-table td { padding: 7px 14px; border-bottom: 1px solid #f3f4f6; }
+.mini-table tr:last-child td { border-bottom: none; }
+.mini-table .r { text-align: right; }
+.cat-bar { height: 4px; border-radius: 2px; background: var(--blue); margin-top: 4px; }
+
+/* ── Export btn ── */
+.btn-export {
+  background: #fff;
+  border: 1px solid #d1d5db;
+  color: #374151;
+  font-size: 13px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-export:hover { background: #f3f4f6; border-color: #9ca3af; }
+.btn-export i { color: #16a34a; }
+
+/* ── Empty state ── */
+.empty-state { text-align: center; padding: 60px 20px; color: #9ca3af; }
+.empty-state i { font-size: 40px; margin-bottom: 12px; display: block; }
+</style>
+</head>
+<body>
+
+<!-- ── Top bar ── -->
+<div class="top-bar">
+  <div class="top-bar-brand">
+    <i class="bi bi-building"></i>
+    Реестр ООО Кыргызстана
+  </div>
+  <div class="top-bar-info" id="db-stat">...</div>
+</div>
+
+<!-- ── Filter bar ── -->
+<div class="filter-bar">
+  <div style="display:flex">
+    <input id="q" type="text" class="form-control"
+      placeholder="Поиск по названию, ИНН, руководителю...">
+    <button class="btn-search" onclick="doSearch(1)">
+      <i class="bi bi-search"></i>
+    </button>
+  </div>
+
+  <select id="state" class="form-select" style="width:auto" onchange="doSearch(1)">
+    <option value="">Все статусы</option>
+    <option value="REGISTERED">Действующие</option>
+    <option value="REREGISTERED">Перерегистрированные</option>
+    <option value="LIQUIDATED">Ликвидированные</option>
+  </select>
+
+  <select id="form" class="form-select" style="width:auto" onchange="doSearch(1)">
+    <option value="">Все формы</option>
+  </select>
+
+  <input id="tax_min" type="number" class="form-control" placeholder="Налоги от (сом)" style="width:150px" onchange="doSearch(1)">
+  <input id="tax_max" type="number" class="form-control" placeholder="до (сом)" style="width:130px" onchange="doSearch(1)">
+
+  <select id="sort" class="form-select" style="width:auto" onchange="doSearch(1)">
+    <option value="tax">По налогам ↓</option>
+    <option value="date">По дате рег. ↓</option>
+    <option value="name">По названию</option>
+  </select>
+
+  <button class="btn-export" onclick="exportXlsx()">
+    <i class="bi bi-file-earmark-excel"></i> Excel
+  </button>
+
+  <div id="spinner">
+    <div class="spinner-border text-primary"></div>
+    Загрузка...
+  </div>
+</div>
+
+<!-- ── Info bar ── -->
+<div class="info-bar">
+  <div id="results-info">Введите запрос или нажмите поиск</div>
+  <div class="pager" id="pager"></div>
+</div>
+
+<!-- ── Table ── -->
+<div class="main-table">
+  <table class="table table-hover mb-0">
+    <thead>
+      <tr>
+        <th>Название компании</th>
+        <th>ИНН</th>
+        <th>Форма</th>
+        <th>Статус</th>
+        <th>Руководитель</th>
+        <th>Дата рег.</th>
+        <th class="text-end" id="th-tax">Налоги, сом</th>
+        <th class="text-end">Транзакций</th>
+      </tr>
+    </thead>
+    <tbody id="tbody">
+      <tr><td colspan="8">
+        <div class="empty-state">
+          <i class="bi bi-search"></i>
+          Введите запрос или выберите фильтры
+        </div>
+      </td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ── Company detail modal ── -->
+<div class="modal fade" id="companyModal" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="m-title">...</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="m-body">
+        <div class="text-center py-5">
+          <div class="spinner-border text-primary" style="width:32px;height:32px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+const LF = {
+  "ООО":"ООО","е":"Учреждение","ОО":"Общ. объединение","ОФ":"Общ. фонд",
+  "КК":"Кооператив","КХ":"Крест. хоз.","ТСЖ":"ТСЖ","л":"Филиал",
+  "ОДО":"ОДО","МП":"Мун. предприятие","ГП":"Гос. предприятие",
+  "СП":"Совм. предприятие","ЗАО":"ЗАО","ОАО":"ОАО","НК":"Некомм. кооп.",
+  "РО":"Религ. орг.","ПП":"Представительство","о":"Организация",
+};
+const ST = {
+  "REGISTERED":"Действующая","REREGISTERED":"Перерегистрирована","LIQUIDATED":"Ликвидирована"
+};
+const FLD = { state:"Статус", executive:"Руководитель", name_ru:"Название" };
+
+const modal = new bootstrap.Modal(document.getElementById("companyModal"));
+let debounceT;
+
+function fmt(n) {
+  if (!n && n !== 0) return "—";
+  if (n === 0) return "—";
+  return new Intl.NumberFormat("ru-RU").format(Math.round(n));
+}
+function esc(s) {
+  if (!s) return "";
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+// ── Load form options ──
+fetch("/api/filters").then(r=>r.json()).then(d=>{
+  const sel = document.getElementById("form");
+  d.forms.forEach(f=>{
+    const o = document.createElement("option");
+    o.value = f; o.textContent = LF[f]||f;
+    sel.appendChild(o);
+  });
+});
+
+// ── Initial load ──
+doSearch(1);
+
+// ── Search events ──
+document.getElementById("q").addEventListener("input", ()=>{
+  clearTimeout(debounceT);
+  debounceT = setTimeout(()=>doSearch(1), 380);
+});
+document.getElementById("q").addEventListener("keydown", e=>{
+  if (e.key==="Enter") doSearch(1);
+});
+
+function doSearch(page) {
+  const p = new URLSearchParams({
+    q:       document.getElementById("q").value,
+    state:   document.getElementById("state").value,
+    form:    document.getElementById("form").value,
+    tax_min: document.getElementById("tax_min").value,
+    tax_max: document.getElementById("tax_max").value,
+    sort:    document.getElementById("sort").value,
+    page,
+  });
+  document.getElementById("spinner").style.display = "flex";
+
+  fetch("/api/search?"+p)
+    .then(r=>r.json())
+    .then(d=>{
+      document.getElementById("spinner").style.display = "none";
+      document.getElementById("th-tax").textContent = `Налоги ${d.year}, сом`;
+      document.getElementById("db-stat").textContent =
+        `${new Intl.NumberFormat("ru-RU").format(d.total)} найдено`;
+      renderTable(d);
+      renderPager(d.page, d.pages);
+    })
+    .catch(()=>{ document.getElementById("spinner").style.display="none"; });
+}
+
+function renderTable(d) {
+  const info = document.getElementById("results-info");
+  const tbody = document.getElementById("tbody");
+
+  if (!d.results.length) {
+    info.textContent = "Ничего не найдено";
+    tbody.innerHTML = `<tr><td colspan="8">
+      <div class="empty-state"><i class="bi bi-inbox"></i>Ничего не найдено</div>
+    </td></tr>`;
+    return;
+  }
+
+  const n = new Intl.NumberFormat("ru-RU");
+  info.textContent = `Найдено: ${n.format(d.total)} компаний (стр. ${d.page} из ${d.pages})`;
+
+  tbody.innerHTML = d.results.map(r => {
+    const taxStr = r.tax_cur > 0
+      ? `<span class="tax-cell">${fmt(r.tax_cur)}</span>`
+      : `<span class="tax-cell tax-zero">—</span>`;
+    const txStr = r.tx_count > 0 ? r.tx_count : `<span class="text-muted">—</span>`;
+    return `<tr onclick="showCompany('${r.tin}')">
+      <td><div class="name-cell" title="${esc(r.name_ru)}">${esc(r.name_ru||"—")}</div></td>
+      <td class="tin-cell">${r.tin}</td>
+      <td><span class="lf-badge">${esc(LF[r.legal_form]||r.legal_form||"—")}</span></td>
+      <td><span class="st-badge st-${r.state}">${ST[r.state]||r.state||"—"}</span></td>
+      <td class="exec-cell" title="${esc(r.executive)}">${esc(r.executive||"—")}</td>
+      <td class="date-cell">${r.registration_date||"—"}</td>
+      <td class="text-end">${taxStr}</td>
+      <td class="tx-cell">${txStr}</td>
+    </tr>`;
+  }).join("");
+}
+
+function renderPager(page, pages) {
+  const div = document.getElementById("pager");
+  if (pages <= 1) { div.innerHTML=""; return; }
+
+  let h = "";
+  h += `<button ${page<=1?"disabled":""} onclick="doSearch(${page-1})">‹</button>`;
+
+  const lo = Math.max(1, page-2), hi = Math.min(pages, page+2);
+  if (lo>1) { h+=`<button onclick="doSearch(1)">1</button>`; if(lo>2) h+=`<span class="dots">…</span>`; }
+  for (let i=lo;i<=hi;i++)
+    h+=`<button class="${i===page?"active":""}" onclick="doSearch(${i})">${i}</button>`;
+  if (hi<pages) { if(hi<pages-1) h+=`<span class="dots">…</span>`; h+=`<button onclick="doSearch(${pages})">${pages}</button>`; }
+
+  h += `<button ${page>=pages?"disabled":""} onclick="doSearch(${page+1})">›</button>`;
+  div.innerHTML = h;
+}
+
+// ── Company detail ──
+function showCompany(tin) {
+  document.getElementById("m-title").textContent = "Загрузка...";
+  document.getElementById("m-body").innerHTML =
+    `<div class="text-center py-5"><div class="spinner-border text-primary" style="width:32px;height:32px"></div></div>`;
+  modal.show();
+
+  fetch(`/api/company/${tin}`)
+    .then(r=>r.json())
+    .then(data => {
+      document.getElementById("m-title").textContent = data.company.name_ru || tin;
+      document.getElementById("m-body").innerHTML = buildModal(data);
+    });
+}
+
+function buildModal(data) {
+  const c = data.company;
+  const curYear = new Date().getFullYear();
+
+  // ── Info grid ──
+  const infoRows = [
+    ["ИНН",          `<span style="font-family:monospace">${c.tin}</span>`],
+    ["Статус",       `<span class="st-badge st-${c.state}">${ST[c.state]||c.state||"—"}</span>`],
+    ["Орг. форма",   esc(LF[c.legal_form]||c.legal_form||"—")],
+    ["Руководитель", esc(c.executive||"—")],
+    ["Дата рег.",    c.registration_date||"—"],
+    ["Рег.номер",    esc(c.registration_number||"—")],
+    ["Статномер",    esc(c.stat_no||"—")],
+  ].map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join("");
+
+  // ── Taxes ──
+  const taxRows = data.taxes.length
+    ? data.taxes.map(t=>`<tr>
+        <td>${t.year}</td>
+        <td class="r" style="font-weight:500">${fmt(t.total_som)}</td>
+        <td class="r" style="color:#9ca3af">${t.transaction_count}</td>
+      </tr>`).join("")
+    : `<tr><td colspan="3" style="text-align:center;color:#9ca3af;padding:16px">Нет данных</td></tr>`;
+
+  // ── Categories for current year ──
+  const yearCats = data.categories.filter(x=>x.year===curYear);
+  let catsHtml = "";
+  if (yearCats.length) {
+    const total = yearCats.reduce((s,x)=>s+x.total_som, 0);
+    const catRows = yearCats.map(cat=>{
+      const pct = total>0 ? (cat.total_som/total*100) : 0;
+      const barW = Math.round(pct);
+      return `<tr>
+        <td>${esc(cat.category)}</td>
+        <td class="r" style="font-weight:500">${fmt(cat.total_som)}</td>
+        <td class="r" style="min-width:70px">
+          <div style="font-size:12px;color:#6b7280">${pct.toFixed(1)}%</div>
+          <div class="cat-bar" style="width:${barW}%"></div>
+        </td>
+      </tr>`;
+    }).join("");
+    catsHtml = `
+    <div class="info-card">
+      <div class="info-card-header">Разбивка по категориям — ${curYear}</div>
+      <table class="mini-table">
+        <thead><tr><th>Категория</th><th class="r">Сумма (сом)</th><th class="r">Доля</th></tr></thead>
+        <tbody>${catRows}</tbody>
+      </table>
+    </div>`;
+  }
+
+  // ── History ──
+  let histHtml = "";
+  if (data.history.length) {
+    const histRows = data.history.map(h=>`<tr>
+      <td style="color:#9ca3af;font-size:12px">${h.change_date}</td>
+      <td>${FLD[h.field_changed]||h.field_changed}</td>
+      <td style="color:#9ca3af;font-size:12px">${esc(h.old_value||"—")}</td>
+      <td>${esc(h.new_value||"—")}</td>
+    </tr>`).join("");
+    histHtml = `
+    <div class="info-card">
+      <div class="info-card-header">История изменений</div>
+      <table class="mini-table">
+        <thead><tr><th>Дата</th><th>Поле</th><th>Было</th><th>Стало</th></tr></thead>
+        <tbody>${histRows}</tbody>
+      </table>
+    </div>`;
+  }
+
+  return `
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+    <div class="info-card">
+      <div class="info-card-header">Реквизиты</div>
+      <table class="info-table"><tbody>${infoRows}</tbody></table>
+    </div>
+    <div class="info-card">
+      <div class="info-card-header">Налоговые поступления</div>
+      <table class="mini-table">
+        <thead><tr><th>Год</th><th class="r">Сумма (сом)</th><th class="r">Транзакций</th></tr></thead>
+        <tbody>${taxRows}</tbody>
+      </table>
+    </div>
+  </div>
+  ${catsHtml}
+  ${histHtml}`;
+}
+
+// ── Export ──
+function exportXlsx() {
+  const p = new URLSearchParams({
+    q:       document.getElementById("q").value,
+    state:   document.getElementById("state").value,
+    form:    document.getElementById("form").value,
+    tax_min: document.getElementById("tax_min").value,
+    tax_max: document.getElementById("tax_max").value,
+  });
+  window.location.href = "/export?"+p;
+}
+</script>
+</body>
+</html>

@@ -1,3 +1,6 @@
 aiohttp>=3.9
 asyncpg>=0.29
 apscheduler>=3.10
+flask>=3.0
+psycopg2-binary>=2.9
+openpyxl>=3.1
