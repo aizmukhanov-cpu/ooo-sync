@@ -207,6 +207,54 @@ body { background: #f3f4f6; font-size: 14px; }
 /* ── Empty state ── */
 .empty-state { text-align: center; padding: 60px 20px; color: #9ca3af; }
 .empty-state i { font-size: 40px; margin-bottom: 12px; display: block; }
+
+/* ── Responsive ── */
+@media (max-width: 767px) {
+  body { font-size: 13px; }
+
+  /* Top bar */
+  .top-bar { height: 46px; padding: 0 12px; }
+  .top-bar-brand { font-size: 13px; }
+  .top-bar-info { display: none; }
+
+  /* Filter bar — stack vertically */
+  .filter-bar { padding: 8px 10px; gap: 6px; }
+  .filter-bar > div:first-child { width: 100%; }
+  #q { min-width: 0; flex: 1; border-radius: 6px; border-right: 1px solid #d1d5db; }
+  .btn-search { border-radius: 6px; }
+  .filter-bar .form-select,
+  .filter-bar input[type="number"] { flex: 1; min-width: 0; }
+  #tax_min, #tax_max { width: auto !important; }
+  .btn-export span { display: none; }
+
+  /* Table — horizontal scroll, hide minor columns */
+  .main-table { margin: 0 0 12px; border-radius: 0; overflow-x: auto; }
+  .main-table thead th,
+  .main-table tbody td { padding: 8px 10px; }
+  .name-cell { max-width: 200px; }
+  .hide-mobile { display: none !important; }
+
+  /* Info bar */
+  .info-bar { padding: 6px 10px; }
+
+  /* Modal — full screen */
+  .modal-dialog { margin: 0; max-width: 100% !important; height: 100dvh; }
+  .modal-content { height: 100%; border-radius: 0; border: none; }
+  .modal-body { padding: 12px; }
+  .modal-header { padding: 10px 14px; }
+
+  /* Modal grid — single column */
+  .modal-grid { grid-template-columns: 1fr !important; }
+
+  /* Info table label column narrower */
+  .info-table td:first-child { width: 110px; }
+
+  /* External links smaller */
+  .ext-link { padding: 4px 10px; font-size: 11px; }
+
+  /* Bottom pager */
+  #pager-bottom-bar { padding: 8px 10px; }
+}
 </style>
 </head>
 <body>
@@ -272,13 +320,13 @@ body { background: #f3f4f6; font-size: 14px; }
     <thead>
       <tr>
         <th>Название компании</th>
-        <th>ИНН</th>
-        <th>Форма</th>
+        <th class="hide-mobile">ИНН</th>
+        <th class="hide-mobile">Форма</th>
         <th>Статус</th>
-        <th>Руководитель</th>
-        <th>Дата рег.</th>
+        <th class="hide-mobile">Руководитель</th>
+        <th class="hide-mobile">Дата рег.</th>
         <th class="text-end" id="th-tax">Налоги, сом</th>
-        <th class="text-end">Транзакций</th>
+        <th class="text-end hide-mobile">Транзакций</th>
       </tr>
     </thead>
     <tbody id="tbody">
@@ -300,7 +348,7 @@ body { background: #f3f4f6; font-size: 14px; }
 
 <!-- ── Company detail modal ── -->
 <div class="modal fade" id="companyModal" tabindex="-1">
-  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-sm-down">
     <div class="modal-content">
       <div class="modal-header">
         <h5 class="modal-title" id="m-title">...</h5>
@@ -411,13 +459,13 @@ function renderTable(d) {
     const txStr = r.tx_count > 0 ? r.tx_count : `<span class="text-muted">—</span>`;
     return `<tr onclick="showCompany('${r.tin}')">
       <td><div class="name-cell" title="${esc(r.name_ru)}">${esc(r.name_ru||"—")}</div></td>
-      <td class="tin-cell">${r.tin}</td>
-      <td><span class="lf-badge">${esc(LF[r.legal_form]||r.legal_form||"—")}</span></td>
+      <td class="tin-cell hide-mobile">${r.tin}</td>
+      <td class="hide-mobile"><span class="lf-badge">${esc(LF[r.legal_form]||r.legal_form||"—")}</span></td>
       <td><span class="st-badge st-${r.state}">${ST[r.state]||r.state||"—"}</span></td>
-      <td class="exec-cell" title="${esc(r.executive)}">${esc(r.executive||"—")}</td>
-      <td class="date-cell">${r.registration_date||"—"}</td>
+      <td class="exec-cell hide-mobile" title="${esc(r.executive)}">${esc(r.executive||"—")}</td>
+      <td class="date-cell hide-mobile">${r.registration_date||"—"}</td>
       <td class="text-end">${taxStr}</td>
-      <td class="tx-cell">${txStr}</td>
+      <td class="tx-cell hide-mobile">${txStr}</td>
     </tr>`;
   }).join("");
 }
@@ -593,7 +641,7 @@ function buildModal(data) {
 
   return `
   ${linksHtml}
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+  <div class="modal-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
     <div class="info-card">
       <div class="info-card-header">Реквизиты</div>
       <table class="info-table"><tbody>${infoRows}</tbody></table>
