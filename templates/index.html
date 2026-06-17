@@ -573,12 +573,6 @@ function buildModal(data) {
   const nameEnc   = encodeURIComponent(c.name_ru||"");
   const linksHtml = `
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
-    <a href="https://online.minjust.gov.kg/?search=${nameEnc}" target="_blank" class="ext-link">
-      <i class="bi bi-building"></i> Minjust
-    </a>
-    <a href="https://budget.okmot.kg/income/tin/${c.tin}" target="_blank" class="ext-link">
-      <i class="bi bi-cash-stack"></i> Бюджет
-    </a>
     <a href="https://2gis.kg/bishkek/search/${nameEnc}" target="_blank" class="ext-link">
       <i class="bi bi-map"></i> 2GIS
     </a>
