@@ -292,6 +292,12 @@ body { background: #f3f4f6; font-size: 14px; }
   </table>
 </div>
 
+<!-- ── Bottom pager ── -->
+<div class="info-bar" id="pager-bottom-bar" style="display:none">
+  <div></div>
+  <div class="pager" id="pager-bottom"></div>
+</div>
+
 <!-- ── Company detail modal ── -->
 <div class="modal fade" id="companyModal" tabindex="-1">
   <div class="modal-dialog modal-xl modal-dialog-scrollable">
@@ -418,7 +424,10 @@ function renderTable(d) {
 
 function renderPager(page, pages) {
   const div = document.getElementById("pager");
-  if (pages <= 1) { div.innerHTML=""; return; }
+  const divB = document.getElementById("pager-bottom");
+  const barB = document.getElementById("pager-bottom-bar");
+  if (pages <= 1) { div.innerHTML=""; divB.innerHTML=""; barB.style.display="none"; return; }
+  barB.style.display="flex";
 
   let h = "";
   h += `<button ${page<=1?"disabled":""} onclick="doSearch(${page-1})">‹</button>`;
@@ -431,6 +440,7 @@ function renderPager(page, pages) {
 
   h += `<button ${page>=pages?"disabled":""} onclick="doSearch(${page+1})">›</button>`;
   div.innerHTML = h;
+  divB.innerHTML = h;
 }
 
 // ── Company detail ──
