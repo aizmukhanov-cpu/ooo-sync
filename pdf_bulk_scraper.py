@@ -9,7 +9,7 @@ import io, os, re, sys, time, logging, argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import pdfplumber
+from pypdf import PdfReader
 import requests
 import psycopg2
 import psycopg2.extras
@@ -110,8 +110,8 @@ def fetch_and_parse(session: requests.Session, minjust_id: str) -> dict | None:
         r = session.get(url, headers=HEADERS, timeout=15)
         if r.status_code != 200 or "pdf" not in r.headers.get("content-type", ""):
             return None
-        with pdfplumber.open(io.BytesIO(r.content)) as pdf:
-            text = "\n".join(p.extract_text() or "" for p in pdf.pages)
+        reader = PdfReader(io.BytesIO(r.content))
+        text = "\n".join(p.extract_text() or "" for p in reader.pages)
         return parse_pdf_text(text) or None
     except Exception as e:
         log.warning(f"  {minjust_id[:8]} ошибка: {e}")
