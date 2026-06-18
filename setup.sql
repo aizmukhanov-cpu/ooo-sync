@@ -89,6 +89,8 @@ CREATE TABLE IF NOT EXISTS ooo_registration_details (
     oked_code                 VARCHAR(20),
     main_activity             TEXT,
     address                   TEXT,
+    region                    VARCHAR(100),
+    district                  VARCHAR(100),
     phone                     VARCHAR(50),
     email                     VARCHAR(200),
     ownership_form            VARCHAR(100),
@@ -96,6 +98,9 @@ CREATE TABLE IF NOT EXISTS ooo_registration_details (
     founders_json             JSONB,
     fetched_at                TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS idx_ooo_reg_region ON ooo_registration_details (region);
+CREATE INDEX IF NOT EXISTS idx_ooo_reg_foreign ON ooo_registration_details (has_foreign_participation);
+CREATE INDEX IF NOT EXISTS idx_ooo_reg_own ON ooo_registration_details (ownership_form);
 
 -- 7. ГКЭД коды из открытого API Минюста (без авторизации)
 CREATE TABLE IF NOT EXISTS ooo_gked_codes (
