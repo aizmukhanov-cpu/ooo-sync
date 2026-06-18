@@ -6,6 +6,7 @@ PythonAnywhere: wsgi.py импортирует app из этого файла.
 import io
 import json
 import os
+import re
 import sys
 from datetime import date
 from decimal import Decimal
@@ -95,8 +96,110 @@ def build_where(q, state, form, tax_min, tax_max):
     return where, params
 
 
-LEGAL_KG_API     = "https://legal.forexkg.info/api/v1"
-LEGAL_KG_TIMEOUT = 4  # seconds
+LEGAL_KG_API      = "https://legal.forexkg.info/api/v1"
+LEGAL_KG_TIMEOUT  = 4
+MINJUST_API       = "https://online.minjust.gov.kg/register/api/v1"
+MINJUST_TIMEOUT   = 8
+MINJUST_HEADERS   = {
+    "Accept": "application/json",
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
+}
+
+_EMPTY_FIELD = "== не заполнено =="
+
+
+def _parse_minjust_pdf_text(text: str) -> dict | None:
+    """
+    Парсим текст из PDF-выписки Минюста (поля 1-31).
+    Структура: "{N}. Название поля\\n \\n{значение}"
+    """
+    EMPTY = _EMPTY_FIELD
+
+    def get_field(num: int) -> str | None:
+        # Ищем "{num}. ...\n \n{value}" до следующего поля или секции
+        pat = rf'(?<!\d){num}\.\s+[^\n]+\n\s\n(.*?)(?=\n\s*\n\s*\d+\.\s|\n\s*[IVXLC]+\.\s|\Z)'
+        m = re.search(pat, text, re.DOTALL)
+        if not m:
+            return None
+        v = ' '.join(m.group(1).split()).strip()
+        return None if (not v or v == EMPTY) else v
+
+    res: dict = {}
+
+    # ГКЭД (поле 26) — Код экономической деятельности
+    gked = get_field(26)
+    if gked and re.match(r'\d{2}\.', gked):
+        res["oked_code"] = gked
+
+    # Основной вид деятельности (поле 25)
+    act = get_field(25)
+    if act:
+        res["main_activity"] = act
+
+    # Иностранное участие (поле 6)
+    foreign = get_field(6)
+    if foreign is not None:
+        res["has_foreign_participation"] = "да" in foreign.lower()
+
+    # Адрес (поля 10-14)
+    addr_parts = [get_field(n) for n in range(10, 15)]
+    addr = ", ".join(p for p in addr_parts if p)
+    if addr:
+        res["address"] = addr
+
+    # Телефон (поле 17)
+    phone = get_field(17)
+    if phone:
+        res["phone"] = phone
+
+    # Email (поле 19)
+    email = get_field(19)
+    if email:
+        res["email"] = email
+
+    # Форма собственности (поле 23)
+    own = get_field(23)
+    if own:
+        res["ownership_form"] = own
+
+    # Учредители (поле 30 — блок с sub-элементами)
+    m30 = re.search(
+        r'30\.\s+[^\n]+\n(.*?)(?=\nXI\.|\nСведения о бенефи|\Z)',
+        text, re.DOTALL
+    )
+    if m30:
+        block = m30.group(1)
+        founders = []
+        for fv in re.finditer(
+            r'(?:Ф\.И\.О\.|[Нн]аименование)\s*\n\s*\n\s*(.*?)(?=\n\s*(?:Учредитель|XI\.|\Z))',
+            block, re.DOTALL
+        ):
+            name = ' '.join(fv.group(1).split()).strip()
+            if name and name != EMPTY:
+                founders.append(name)
+        if founders:
+            res["founders"] = founders
+
+    return res if res else None
+
+
+def _fetch_minjust_details(minjust_id: str) -> dict | None:
+    """
+    Скачиваем PDF-выписку из публичного эндпоинта Минюста и парсим текст.
+    Эндпоинт: /register/api/v1/public/record/{uuid}/report
+    """
+    try:
+        import pdfplumber
+        url = f"{MINJUST_API}/public/record/{minjust_id}/report"
+        r = http_req.get(url, timeout=MINJUST_TIMEOUT,
+                         headers={"User-Agent": MINJUST_HEADERS["User-Agent"]})
+        if r.status_code != 200 or "pdf" not in r.headers.get("content-type", ""):
+            return None
+        with pdfplumber.open(io.BytesIO(r.content)) as pdf:
+            text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+        return _parse_minjust_pdf_text(text)
+    except Exception:
+        return None
 
 
 def _fetch_legal_details(tin: str) -> dict | None:
@@ -147,7 +250,12 @@ def _fetch_legal_details(tin: str) -> dict | None:
 
 
 def _get_or_cache_legal(conn, tin: str) -> dict | None:
-    """Return cached legal details from DB; fetch and cache on miss."""
+    """
+    Возвращает регистрационные данные компании.
+    1. Кэш в ooo_registration_details
+    2. PDF из Минюста (если есть minjust_id в ooo_gked_codes)
+    3. Fallback: legal.forexkg.info
+    """
     cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     cur.execute(
         "SELECT oked_code, main_activity, address, phone, email, "
@@ -162,7 +270,35 @@ def _get_or_cache_legal(conn, tin: str) -> dict | None:
         d["founders"] = fj if isinstance(fj, list) else (json.loads(fj) if fj else [])
         return d
 
-    details = _fetch_legal_details(tin)
+    # Ищем UUID из ГКЭД-скрапера
+    cur.execute(
+        "SELECT gked_code, gked_name, minjust_id::text "
+        "FROM ooo_gked_codes WHERE tin = %s",
+        (tin,),
+    )
+    gked_row = cur.fetchone()
+
+    details = None
+
+    # Пробуем PDF из Минюста (публичный, без авторизации)
+    if gked_row and gked_row["minjust_id"]:
+        details = _fetch_minjust_details(gked_row["minjust_id"])
+        if details:
+            # ГКЭД уже есть из таблицы — добавляем если PDF не вернул
+            details.setdefault("oked_code", gked_row["gked_code"])
+            details.setdefault("main_activity", gked_row["gked_name"])
+
+    # Fallback: legal.forexkg.info (парсинг PDF Минюста через сторонний сервис)
+    if not details:
+        details = _fetch_legal_details(tin)
+
+    # Если есть хоть ГКЭД из ooo_gked_codes — добавляем его
+    if not details and gked_row:
+        details = {
+            "oked_code": gked_row["gked_code"],
+            "main_activity": gked_row["gked_name"],
+        }
+
     if details:
         try:
             cur.execute("""
@@ -177,14 +313,17 @@ def _get_or_cache_legal(conn, tin: str) -> dict | None:
                   has_foreign_participation=EXCLUDED.has_foreign_participation,
                   founders_json=EXCLUDED.founders_json, fetched_at=NOW()
             """, (
-                tin, details["oked_code"], details["main_activity"],
-                details["address"], details["phone"], details["email"],
-                details["ownership_form"], details["has_foreign_participation"],
-                json.dumps(details["founders"], ensure_ascii=False),
+                tin,
+                details.get("oked_code"), details.get("main_activity"),
+                details.get("address"), details.get("phone"), details.get("email"),
+                details.get("ownership_form"), details.get("has_foreign_participation"),
+                json.dumps(details.get("founders") or [], ensure_ascii=False),
             ))
             conn.commit()
         except Exception:
             conn.rollback()
+        details.setdefault("founders", [])
+
     return details
 
 
@@ -288,8 +427,19 @@ def company_detail(tin):
         for cat in cats:
             cat["group"] = CATEGORY_GROUPS.get(cat["category"], "Неналоговые")
 
-        # Обогащённые регистрационные данные (кэшируем в БД)
+        # Обогащённые регистрационные данные: Минюст PDF → legal.forexkg.info → ГКЭД
         legal = _get_or_cache_legal(conn, tin)
+
+        # Ссылка на выписку Минюста
+        cur.execute(
+            "SELECT minjust_id::text FROM ooo_gked_codes WHERE tin = %s AND minjust_id IS NOT NULL",
+            (tin,),
+        )
+        mid_row = cur.fetchone()
+        minjust_url = (
+            f"https://online.minjust.gov.kg/user/view-search-result/{mid_row['minjust_id']}"
+            if mid_row else None
+        )
 
         return jsonify({
             "company":      clean_row(dict(comp)),
@@ -299,6 +449,7 @@ def company_detail(tin):
             "group_order":  GROUP_ORDER,
             "group_icons":  GROUP_ICONS,
             "legal":        legal,
+            "minjust_url":  minjust_url,
         })
     finally:
         conn.close()

@@ -97,6 +97,17 @@ CREATE TABLE IF NOT EXISTS ooo_registration_details (
     fetched_at                TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
+-- 7. ГКЭД коды из открытого API Минюста (без авторизации)
+CREATE TABLE IF NOT EXISTS ooo_gked_codes (
+    tin         VARCHAR(14)  PRIMARY KEY,
+    gked_code   VARCHAR(20)  NOT NULL,
+    gked_name   TEXT,
+    minjust_id  UUID,
+    fetched_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_ooo_gked_code ON ooo_gked_codes (gked_code);
+
 -- ============================================================
 -- Служебная таблица — checkpoint (последняя дата выгрузки)
 -- ============================================================
