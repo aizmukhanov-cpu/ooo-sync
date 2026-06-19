@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 
 BASE    = "https://online.minjust.gov.kg/register/api/v1"
 HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"}
-SLEEP   = 0.4   # секунд между запросами в одном потоке
+SLEEP   = 1.0   # секунд между запросами в одном потоке
 EMPTY   = "== не заполнено =="
 
 SETUP_SQL = """
@@ -153,15 +153,17 @@ def upsert_details(conn, tin: str, d: dict):
 
 
 def get_work_queue(conn, limit: int | None) -> list[tuple[str, str]]:
-    """TINs у которых есть UUID но ещё нет записи в registration_details."""
+    """TINs у которых есть UUID но ещё нет записи в registration_details.
+    Самые свежие компании идут первыми."""
     with conn.cursor() as cur:
         cur.execute(f"""
             SELECT g.tin, g.minjust_id::text
             FROM ooo_gked_codes g
             LEFT JOIN ooo_registration_details r ON g.tin = r.tin
+            LEFT JOIN ooo_companies c ON g.tin = c.tin
             WHERE g.minjust_id IS NOT NULL
               AND r.tin IS NULL
-            ORDER BY g.tin
+            ORDER BY c.registration_date DESC NULLS LAST
             {"LIMIT %s" if limit else ""}
         """, (limit,) if limit else ())
         return cur.fetchall()
