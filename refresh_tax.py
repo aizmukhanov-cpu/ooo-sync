@@ -74,6 +74,10 @@ def check(conn, year):
             time.sleep(INTERVAL)
 
 
+def age(path):
+    return time.time() - path.stat().st_mtime if path.exists() else float("inf")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--year", type=int, default=date.today().year)
@@ -87,6 +91,11 @@ def main():
         return check(conn, args.year - 1)
 
     progress = Path(__file__).with_name(f"tax_progress_{args.year}.txt")
+    # Чтобы две копии не шли одновременно (в т.ч. на разных серверах с общими файлами)
+    alive = progress.with_name(f"tax_alive_{args.year}")
+    if not args.slice and (age(alive) < 600 or age(progress) < 1800):
+        print("загрузка уже идёт в другом процессе, выхожу", flush=True)
+        return
     done = set(progress.read_text().split()) if progress.exists() and not args.slice else set()
     tins = [t for t in queue(conn, args.year, args.new_since, args.new_first) if t not in done]
     if args.slice:
@@ -112,6 +121,8 @@ def main():
     try:
         for i, tin in enumerate(tins, 1):
             started = time.monotonic()
+            if not args.slice:
+                alive.touch()
             try:
                 total, n, cats = fetch(tin, args.year)
                 batch.append((tin, total, n, cats))

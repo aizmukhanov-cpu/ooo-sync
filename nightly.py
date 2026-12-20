@@ -141,12 +141,11 @@ def main():
         script = Path(__file__).with_name("import_new.py")
         ok = subprocess.run([sys.executable, "-u", str(script)]).returncode == 0 and ok
 
-    if today >= PAYMENTS_FROM:
-        script = Path(__file__).with_name("refresh_tax.py")
-        env = {**os.environ, "DATABASE_URL": config.DATABASE_URL}
-        ok = subprocess.run([sys.executable, "-u", str(script), "--slice"], env=env).returncode == 0 and ok
-    else:
-        print(f"платежи начнутся с {PAYMENTS_FROM}", flush=True)
+    # До PAYMENTS_FROM задача продолжает разовую полную загрузку с места остановки
+    mode = "--slice" if today >= PAYMENTS_FROM else "--new-first"
+    script = Path(__file__).with_name("refresh_tax.py")
+    env = {**os.environ, "DATABASE_URL": config.DATABASE_URL}
+    ok = subprocess.run([sys.executable, "-u", str(script), mode], env=env).returncode == 0 and ok
     sys.exit(0 if ok else 1)
 
 
