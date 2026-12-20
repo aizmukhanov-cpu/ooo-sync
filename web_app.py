@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sys
+import time
 from datetime import date
 from decimal import Decimal
 
@@ -470,6 +471,50 @@ def company_detail(tin):
         })
     finally:
         conn.close()
+
+
+_MONTHS_CACHE: dict = {}   # (tin, year) -> (когда получено, ответ)
+
+
+def _som(value) -> float:
+    try:
+        return float(re.sub(r"\s", "", str(value or 0)).replace(",", "."))
+    except ValueError:
+        return 0.0
+
+
+@app.route("/api/company/<tin>/months/<int:year>")
+def company_months(tin, year):
+    """Платежи по месяцам. В базе только годовые суммы, поэтому спрашиваем источник."""
+    if not re.fullmatch(r"\d{1,14}", tin) or not 2020 <= year <= date.today().year:
+        return jsonify({"error": "Неверный запрос"}), 400
+
+    cached = _MONTHS_CACHE.get((tin, year))
+    if cached and time.time() - cached[0] < 3600:
+        return jsonify(cached[1])
+
+    try:
+        r = http_req.get(
+            "https://budget.okmot.kg/api/income/tin",
+            params={"tin": tin, "year": year, "startMonth": 1, "endMonth": 12},
+            headers={"User-Agent": "Mozilla/5.0 (compatible; ooo-sync/1.0)"},
+            timeout=15,
+        )
+        r.raise_for_status()
+        data = r.json()
+        months = [{"month": m, "total_som": 0.0, "count": 0} for m in range(1, 13)]
+        for item in data.get("List") or []:
+            m = months[int(str(item["Date"])[5:7]) - 1]
+            m["total_som"] += _som(item.get("Amount"))
+            m["count"] += 1
+    except Exception:
+        return jsonify({"error": "Источник budget.okmot.kg не ответил"}), 502
+
+    result = {"year": year, "total_som": _som(data.get("Sum")), "months": months}
+    if len(_MONTHS_CACHE) > 500:
+        _MONTHS_CACHE.clear()
+    _MONTHS_CACHE[(tin, year)] = (time.time(), result)
+    return jsonify(result)
 
 
 @app.route("/api/filters")

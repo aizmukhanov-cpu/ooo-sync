@@ -169,6 +169,22 @@ body { background: #f3f4f6; font-size: 14px; }
 .mini-table td { padding: 7px 14px; border-bottom: 1px solid #f3f4f6; }
 .mini-table tr:last-child td { border-bottom: none; }
 .mini-table .r { text-align: right; }
+.tax-chart { display: flex; align-items: stretch; gap: 2px; height: 170px; padding: 12px 14px 0; }
+.bar-col { flex: 1; min-width: 0; display: flex; flex-direction: column; background: none; border: 0; padding: 0; cursor: pointer; }
+.bar-col:disabled { cursor: default; }
+.bar-col:not(:disabled):hover .bar, .bar-col:focus-visible .bar { filter: brightness(1.18); }
+.bar-area { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid #e5e7eb; }
+.bar-val { font-size: 11px; color: #374151; white-space: nowrap; margin-bottom: 2px; }
+.bar { width: 60%; max-width: 24px; background: var(--blue); border-radius: 4px 4px 0 0; }
+.bar.partial { opacity: .55; }
+.bar-year { font-size: 11px; color: #6b7280; padding-top: 4px; }
+.chart-note { font-size: 11px; color: #9ca3af; padding: 4px 14px 10px; }
+.yr-row { cursor: pointer; }
+.yr-row:hover { background: #f9fafb; }
+.yr-btn { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.mini-table td.months-cell { padding: 0 0 0 18px; background: #fafbfc; }
+.months-table { font-size: 12px; }
+.months-note { padding: 10px 14px; font-size: 12px; color: #9ca3af; }
 .cat-bar { height: 4px; border-radius: 2px; background: var(--blue); margin-top: 4px; }
 
 /* ── Export btn ── */
@@ -527,11 +543,12 @@ function buildModal(data) {
 
   // ── Taxes ──
   const taxRows = data.taxes.length
-    ? data.taxes.map(t=>`<tr>
-        <td>${t.year}</td>
+    ? data.taxes.map(t=>`<tr class="yr-row" onclick="toggleMonths('${c.tin}',${t.year})">
+        <td><button type="button" class="yr-btn" id="yr-${t.year}" aria-expanded="false"><i class="bi bi-chevron-right"></i> ${t.year}</button></td>
         <td class="r" style="font-weight:500">${fmt(t.total_som)}</td>
         <td class="r" style="color:#9ca3af">${t.transaction_count}</td>
-      </tr>`).join("")
+      </tr>
+      <tr id="months-${t.year}" style="display:none"><td colspan="3" class="months-cell"></td></tr>`).join("")
     : `<tr><td colspan="3" style="text-align:center;color:#9ca3af;padding:16px">Нет данных</td></tr>`;
 
   // ── Categories for current year — grouped ──
@@ -658,6 +675,7 @@ function buildModal(data) {
     </div>
     <div class="info-card">
       <div class="info-card-header">Налоговые поступления</div>
+      ${taxChart(c.tin, data.taxes)}
       <table class="mini-table">
         <thead><tr><th>Год</th><th class="r">Сумма (сом)</th><th class="r">Транзакций</th></tr></thead>
         <tbody>${taxRows}</tbody>
@@ -667,6 +685,74 @@ function buildModal(data) {
   ${legalHtml}
   ${catsHtml}
   ${histHtml}`;
+}
+
+// ── График по годам и помесячная разбивка ──
+const MONTHS = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+
+function fmtShort(n) {
+  const f = (v,u) => v.toLocaleString("ru-RU",{maximumFractionDigits: v<10 ? 1 : 0}) + " " + u;
+  if (n >= 1e9) return f(n/1e9,"млрд");
+  if (n >= 1e6) return f(n/1e6,"млн");
+  if (n >= 1e3) return f(n/1e3,"тыс");
+  return f(n,"");
+}
+
+function taxChart(tin, taxes) {
+  if (!taxes.length) return "";
+  const byYear = Object.fromEntries(taxes.map(t=>[t.year, t.total_som]));
+  const cur = new Date().getFullYear();
+  const first = Math.min(...taxes.map(t=>t.year));
+  const years = Array.from({length: cur-first+1}, (_,i)=>first+i);
+  const max = Math.max(...years.map(y=>byYear[y]||0));
+  if (max <= 0) return "";
+  const cols = years.map(y=>{
+    const v = byYear[y]||0;
+    const h = v > 0 ? Math.max(2, v/max*100) : 0;
+    const label = v === max || y === cur ? fmtShort(v) : "";
+    return `<button type="button" class="bar-col" ${byYear[y]===undefined?"disabled":""}
+        onclick="toggleMonths('${tin}',${y})" title="${y}: ${fmt(v)} сом">
+      <span class="bar-area"><span class="bar-val">${label}</span><span class="bar ${y===cur?"partial":""}" style="height:${h*0.82}%"></span></span>
+      <span class="bar-year">${y}${y===cur?"*":""}</span>
+    </button>`;
+  }).join("");
+  return `<div class="tax-chart">${cols}</div>
+    <div class="chart-note">* ${cur} год неполный. Нажмите на год, чтобы увидеть месяцы.</div>`;
+}
+
+function toggleMonths(tin, year) {
+  const row = document.getElementById(`months-${year}`);
+  const btn = document.getElementById(`yr-${year}`);
+  if (!row) return;
+  const open = row.style.display === "none";
+  row.style.display = open ? "" : "none";
+  btn.setAttribute("aria-expanded", open);
+  btn.querySelector("i").className = open ? "bi bi-chevron-down" : "bi bi-chevron-right";
+  if (open) loadMonths(tin, year, row.firstElementChild);
+}
+
+function loadMonths(tin, year, cell) {
+  if (cell.dataset.state) return;
+  cell.dataset.state = "loading";
+  cell.innerHTML = `<div class="months-note">Загрузка месяцев…</div>`;
+  fetch(`/api/company/${tin}/months/${year}`)
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(d => {
+      const now = new Date();
+      const last = year === now.getFullYear() ? now.getMonth()+1 : 12;
+      const rows = d.months.slice(0,last).map(m=>`<tr>
+        <td>${MONTHS[m.month-1]}</td>
+        <td class="r">${fmt(m.total_som)}</td>
+        <td class="r" style="color:#9ca3af">${m.count||"—"}</td>
+      </tr>`).join("");
+      cell.innerHTML = `<table class="mini-table months-table"><tbody>${rows}
+        <tr><td><b>Итого по источнику сейчас</b></td><td class="r"><b>${fmt(d.total_som)}</b></td><td></td></tr></tbody></table>`;
+      cell.dataset.state = "done";
+    })
+    .catch(() => {
+      delete cell.dataset.state;
+      cell.innerHTML = `<div class="months-note">Не удалось получить месяцы. Закройте год и откройте снова.</div>`;
+    });
 }
 
 // ── Export ──
