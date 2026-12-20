@@ -23,6 +23,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 import config
 from budget_client import CATEGORY_GROUPS, GROUP_ORDER, GROUP_ICONS
 import analytics
+from names import short_name, strip_form_prefix
 
 app = Flask(__name__)
 app.register_blueprint(analytics.bp)   # закрытый дашборд, только по прямой ссылке
@@ -30,15 +31,7 @@ app.config["JSON_SORT_KEYS"] = False
 
 PAGE_SIZE = 50
 
-LEGAL_FORM_NAMES = {
-    "ООО": "ООО", "е": "Учреждение", "ОО": "Общ. объединение",
-    "ОФ": "Общ. фонд", "КК": "Кооператив", "КХ": "Крест. хоз.",
-    "ТСЖ": "ТСЖ", "л": "Филиал", "ОДО": "ОДО", "ТОС": "ТОС",
-    "МП": "Мун. предприятие", "ОЮЛ": "Объед. юр. лиц", "о": "Организация",
-    "ЗАО": "ЗАО", "ОАО": "ОАО", "НК": "Некомм. кооп.", "ПС": "Потр. союз",
-    "РО": "Религ. орг.", "ПП": "Представительство", "ГП": "Гос. предприятие",
-    "СП": "Совм. предприятие", "ПТ": "Полн. товарищество",
-}
+LEGAL_FORM_NAMES = {"ООО": "ОсОО", "е": "Учр.", "ОО": "ОО", "ОФ": "ОФ", "КК": "СКК", "КХ": "КХ", "ТСЖ": "ТСЖ", "л": "Филиал", "о": "Предст.", "а": "Община", "ОДО": "ОДО", "ТОС": "ТОС", "МП": "МП", "ОЮЛ": "ОЮЛ", "ЗАО": "ЗАО", "ОАО": "ОАО", "НК": "НК", "ПС": "Профсоюз", "РО": "РО", "ПП": "ПП", "ГП": "ГП", "СП": "СП", "АВ": "АВП", "КС": "КС"}
 
 STATE_NAMES = {
     "REGISTERED":   "Действующая",
@@ -70,8 +63,8 @@ def build_where(q, state, form, tax_min, tax_max):
         conditions.append(
             "(c.name_ru ILIKE %s OR c.tin LIKE %s OR c.executive ILIKE %s)"
         )
-        like = f"%{q}%"
-        params += [like, f"{q}%", like]
+        name_like = f"%{strip_form_prefix(q) or q}%"
+        params += [name_like, f"{q}%", f"%{q}%"]
 
     if state:
         conditions.append("c.state = %s")
@@ -382,6 +375,8 @@ def search():
             LIMIT {PAGE_SIZE} OFFSET {offset}
         """, params)
         rows = [clean_row(dict(r)) for r in cur.fetchall()]
+        for r in rows:
+            r["short_name"] = short_name(r["name_ru"])
 
         return jsonify({
             "total": total,
@@ -462,7 +457,7 @@ def company_detail(tin):
 
         return jsonify({
             "updated":      updated,
-            "company":      clean_row(dict(comp)),
+            "company":      {**clean_row(dict(comp)), "short_name": short_name(comp["name_ru"])},
             "taxes":        taxes,
             "categories":   cats,
             "history":      history,
@@ -587,7 +582,7 @@ def export():
     for row in rows:
         ws.append([
             row["tin"],
-            row["name_ru"],
+            short_name(row["name_ru"]),
             LEGAL_FORM_NAMES.get(row["legal_form"] or "", row["legal_form"] or ""),
             STATE_NAMES.get(row["state"] or "", row["state"] or ""),
             row["executive"],

@@ -14,6 +14,7 @@ import psycopg2.extras
 from flask import Blueprint, abort, jsonify, render_template, request
 
 import config
+from names import short_name
 
 bp = Blueprint("analytics", __name__)
 _CACHE: dict = {}   # (год, форма) -> (когда посчитано, результат)
@@ -38,6 +39,7 @@ REGION_SQL = """CASE
 
 # Одна буква в legal_form — обрезанное название формы (осталась последняя буква слова)
 FORM_SQL = """CASE
+  WHEN c.legal_form = 'ООО' THEN 'ОсОО'
   WHEN c.legal_form = 'е' THEN 'Учреждения'
   WHEN c.legal_form = 'л' THEN 'Филиалы'
   WHEN c.legal_form = 'о' THEN 'Представительства'
@@ -129,6 +131,8 @@ def _collect(cur, year, only_ooo):
         LEFT JOIN ooo_gked_codes g USING (tin)
         LEFT JOIN ooo_tax_payments p ON p.tin = t.tin AND p.year = t.year - 1
         WHERE t.year = %s AND t.total_som > 0 {f} ORDER BY t.total_som DESC LIMIT 20""", (year,))
+    for r in out["top"]:
+        r["name"] = short_name(r["name"])
     for key in ("by_year", "activities", "categories", "forms", "regions", "top"):
         for r in out[key]:
             for k in ("som", "prev"):
