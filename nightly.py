@@ -27,7 +27,7 @@ PAUSE = 10                              # секунд между запроса
 GAP_START = date(2026, 6, 26)
 GAP_END = date(2026, 12, 19)
 GAP_DAYS_PER_NIGHT = 15
-PAYMENTS_FROM = date(2026, 12, 22)      # раньше идёт разовая полная загрузка
+PAYMENTS_FROM = date(2026, 12, 27)      # раньше идёт разовая полная загрузка
 
 FIELDS = ["tin", "registration_date", "registration_number", "legal_form",
           "name_ru", "name_ky", "name_en", "executive", "state", "stat_no"]
