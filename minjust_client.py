@@ -62,18 +62,27 @@ def parse_record(raw: dict) -> dict:
 async def _fetch_page(session: aiohttp.ClientSession, tin: str, page: int) -> Optional[dict]:
     url = f"{BASE_URL}?tin={tin}&operator=AND&page={page}&size={PAGE_SIZE}"
     for attempt in range(RETRIES):
+        wait = 1.0 * (attempt + 1)
         try:
             async with session.get(url, timeout=aiohttp.ClientTimeout(total=20)) as resp:
                 if resp.status == 200:
                     return await resp.json(content_type=None)
                 if resp.status == 404:
                     return None
-                log.warning("Minjust %s стр.%d → HTTP %d", tin, page, resp.status)
+                error = f"HTTP {resp.status}"
+                if resp.status == 403:
+                    break
+                if resp.status == 429:
+                    retry_after = resp.headers.get("Retry-After", "")
+                    wait = int(retry_after) if retry_after.isdigit() else 120.0 * (attempt + 1)
+                    log.warning("Minjust просит подождать: %s с", wait)
         except Exception as e:
-            log.warning("Minjust %s стр.%d попытка %d: %s", tin, page, attempt + 1, e)
-            if attempt < RETRIES - 1:
-                await asyncio.sleep(1.0 * (attempt + 1))
-    return None
+            error = repr(e)
+        log.warning("Minjust %s стр.%d попытка %d: %s", tin, page, attempt + 1, error)
+        if attempt < RETRIES - 1:
+            await asyncio.sleep(wait)
+    # Пустой ответ вместо ошибки выглядел бы как «новых компаний нет»
+    raise RuntimeError(f"Minjust недоступен: {tin} стр.{page}: {error}")
 
 
 async def fetch_date(session: aiohttp.ClientSession, d: date) -> List[dict]:
