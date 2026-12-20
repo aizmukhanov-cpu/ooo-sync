@@ -22,8 +22,10 @@ import requests as http_req
 from openpyxl.styles import Alignment, Font, PatternFill
 import config
 from budget_client import CATEGORY_GROUPS, GROUP_ORDER, GROUP_ICONS
+import analytics
 
 app = Flask(__name__)
+app.register_blueprint(analytics.bp)   # закрытый дашборд, только по прямой ссылке
 app.config["JSON_SORT_KEYS"] = False
 
 PAGE_SIZE = 50

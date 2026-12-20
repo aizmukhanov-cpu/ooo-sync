@@ -5,3 +5,4 @@ __pycache__/
 .env
 config_local.py
 minjust_checkpoint.txt
+analytics_key.txt

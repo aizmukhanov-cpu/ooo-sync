@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Аналитика реестра</title>
+<style>
+  :root { --blue:#1a56db; --ink:#111827; --ink2:#4b5563; --muted:#9ca3af; --line:#e5e7eb; --bg:#f3f4f6; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif; }
+  header { background:var(--blue); color:#fff; padding:14px 20px; font-weight:600; font-size:16px; }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; padding:12px 20px; align-items:center; }
+  select { font:inherit; font-size:16px; padding:6px 10px; border:1px solid #d1d5db; border-radius:6px; background:#fff; }
+  #status { color:var(--muted); font-size:12px; }
+  main { padding:0 20px 30px; max-width:1300px; margin:0 auto; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin-bottom:12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr)); gap:12px; align-items:start; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px 16px; min-width:0; }
+  .wide { grid-column:1/-1; }
+  h2 { font-size:13px; margin:0 0 4px; }
+  .note { font-size:12px; color:var(--muted); margin:0 0 10px; }
+  .kpi .v { font-size:26px; font-weight:600; margin-top:2px; }
+  .kpi .l, .kpi .s { font-size:12px; color:var(--ink2); }
+  .cols { display:flex; gap:2px; height:180px; }
+  .col { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; }
+  .area { flex:1; width:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; border-bottom:1px solid var(--line); }
+  .val { font-size:11px; color:var(--ink2); white-space:nowrap; }
+  .vbar { width:60%; max-width:24px; background:var(--blue); border-radius:4px 4px 0 0; }
+  .lbl { font-size:11px; color:var(--ink2); padding-top:4px; }
+  .partial { opacity:.55; }
+  .row { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto; gap:10px; align-items:center; padding:5px 0; border-bottom:1px solid #f3f4f6; }
+  .row:hover { background:#f9fafb; }
+  .row:last-child { border-bottom:0; }
+  .name { font-size:12.5px; overflow-wrap:anywhere; }
+  .track { height:10px; }
+  .hbar { height:10px; background:var(--blue); border-radius:0 4px 4px 0; min-width:2px; }
+  .num { text-align:right; font-size:12.5px; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .num small { display:block; font-weight:400; color:var(--muted); font-size:11px; }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th, td { padding:6px 8px; border-bottom:1px solid #f3f4f6; text-align:left; }
+  th { font-size:11px; color:var(--ink2); text-transform:uppercase; }
+  .r { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  @media (max-width:600px) { .filters, main { padding-left:10px; padding-right:10px; } .row { grid-template-columns:minmax(0,1.5fr) minmax(0,.6fr) auto; gap:6px; } }
+</style>
+</head>
+<body>
+<header>Аналитика реестра компаний Кыргызстана</header>
+<div class="filters">
+  <select id="year" aria-label="Год"></select>
+  <select id="form" aria-label="Форма">
+    <option value="">Все формы</option>
+    <option value="ooo">Только ОсОО</option>
+  </select>
+  <span id="status"></span>
+</div>
+<main id="root"></main>
+
+<script>
+const CURRENT = {{ current_year }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num = n => Math.round(n).toLocaleString("ru-RU");
+function short(n) {
+  const f = (v,u) => v.toLocaleString("ru-RU",{maximumFractionDigits: v<10 ? 1 : 0}) + u;
+  if (n >= 1e9) return f(n/1e9," млрд");
+  if (n >= 1e6) return f(n/1e6," млн");
+  if (n >= 1e3) return f(n/1e3," тыс");
+  return num(n);
+}
+const growth = (now, prev, year) => (year === CURRENT || !prev) ? "" :
+  `${now >= prev ? "▲" : "▼"} ${Math.abs((now/prev-1)*100).toFixed(0)}%`;
+
+function card(title, note, body, wide) {
+  return `<section class="card ${wide ? "wide" : ""}"><h2>${title}</h2><p class="note">${note}</p>${body}</section>`;
+}
+function columns(items, fmt) {
+  const max = Math.max(1, ...items.map(i => i.v));
+  return `<div class="cols">` + items.map((i, k) => {
+    const label = items.length <= 8 || i.v === max || k === items.length-1;
+    return `<div class="col" title="${i.k}: ${num(i.v)}"><div class="area">
+      <span class="val">${label ? fmt(i.v) : ""}</span>
+      <div class="vbar ${i.k === CURRENT ? "partial" : ""}" style="height:${i.v/max*82}%"></div></div>
+      <span class="lbl">${items.length > 8 ? "’" + String(i.k).slice(2) : i.k}${i.k === CURRENT ? "*" : ""}</span></div>`;
+  }).join("") + `</div>`;
+}
+function bars(items) {
+  if (!items.length) return `<p class="note">Нет данных</p>`;
+  const max = Math.max(1, ...items.map(i => i.v));
+  return items.map(i => `<div class="row" title="${esc(i.name)}: ${num(i.v)}">
+    <span class="name">${esc(i.name)}</span>
+    <span class="track"><div class="hbar" style="width:${i.v/max*100}%"></div></span>
+    <span class="num">${i.text}<small>${i.sub || "&nbsp;"}</small></span></div>`).join("");
+}
+const money = (list, total, year) => list.map(r => ({
+  name: r.name, v: r.som, text: short(r.som),
+  sub: [total ? (r.som/total*100).toFixed(1) + "%" : "", num(r.payers) + " комп.", growth(r.som, r.prev, year)].filter(Boolean).join(" · ")
+}));
+const counts = list => {
+  const total = list.reduce((s, r) => s + r.n, 0);
+  return list.map(r => ({ name: r.name, v: r.n, text: num(r.n), sub: (r.n/total*100).toFixed(1) + "%" }));
+};
+
+function render(d) {
+  const y = d.year, part = y === CURRENT ? ", год неполный" : "";
+  const byYear = Object.fromEntries(d.by_year.map(r => [r.year, r]));
+  const now = byYear[y] || {som:0, payers:0}, prev = byYear[y-1];
+  const top10 = d.top.slice(0,10).reduce((s, r) => s + r.som, 0);
+  const sample = d.regions.reduce((s, r) => s + r.n, 0);
+  const sampleSom = d.regions.reduce((s, r) => s + r.som, 0);
+  const sampleNote = `Только компании с разобранной выпиской: ${num(sample)} из ${num(d.companies.total)}, ` +
+    `на них ${now.som ? (sampleSom/now.som*100).toFixed(1) : 0}% платежей за ${y}. Это не вся страна.`;
+  const kpi = (l, v, s) => `<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+
+  $("root").innerHTML = `
+  <div class="kpis">
+    ${kpi("Платежи в бюджет, сом", short(now.som), `${y}${part} ${prev ? growth(now.som, prev.som, y) : ""}`)}
+    ${kpi("Компаний с платежами", num(now.payers), `за ${y} год`)}
+    ${kpi("Действующих компаний", num(d.companies.active), `из ${num(d.companies.total)}; ликвидировано ${num(d.companies.liquidated)}`)}
+    ${kpi("Доля 10 крупнейших", (now.som ? top10/now.som*100 : 0).toFixed(1) + "%", "в платежах года")}
+  </div>
+  <div class="grid">
+    ${card("Платежи по годам, сом", `* ${CURRENT} год неполный`, columns(d.by_year.map(r => ({k:r.year, v:r.som})), short))}
+    ${card("Компаний с платежами по годам", `* ${CURRENT} год неполный`, columns(d.by_year.map(r => ({k:r.year, v:r.payers})), short))}
+    ${card("Отрасли", `Платежи за ${y}${part}; доля, число плательщиков${y === CURRENT ? "" : ", изменение к " + (y-1)}`,
+           bars(money(d.sections, now.som, y)))}
+    ${card("Топ-20 видов деятельности", `По платежам за ${y}${part}`,
+           bars(money(d.activities.map(a => ({...a, name: a.code + " " + a.name})), now.som, y)))}
+    ${card("Виды платежей", `${y}${part}; категория определена по назначению платежа`, bars(money(d.categories, now.som, y)))}
+    ${card("Организационные формы", `Платежи за ${y}${part}; фильтр по форме здесь не действует`,
+           bars(money(d.forms, d.forms.reduce((s,r) => s+r.som, 0), y)))}
+    ${card("Регионы: число компаний", sampleNote, bars(counts(d.regions)))}
+    <div>
+      ${card("Форма собственности", "По той же выборке выписок", bars(counts(d.ownership)))}
+      <div style="height:12px"></div>
+      ${card("Иностранное участие", "По той же выборке выписок", bars(counts(d.foreign)))}
+    </div>
+    ${card("Регистрации компаний по годам", `С 2015 года. * ${CURRENT}: после июня в базе загружено не всё`,
+           columns(d.registrations.map(r => ({k:r.year, v:r.n})), num), true)}
+    ${card("20 крупнейших плательщиков", `${y}${part}`, `<div class="scroll"><table><thead><tr><th>Компания</th><th>ГКЭД</th>
+      <th class="r">Платежи, сом</th><th class="r">К прошлому году</th></tr></thead><tbody>` +
+      d.top.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.code || "—")}</td><td class="r">${num(r.som)}</td>
+        <td class="r">${growth(r.som, r.prev, y) || "—"}</td></tr>`).join("") + `</tbody></table></div>`, true)}
+  </div>`;
+}
+
+let request = 0;
+async function load() {
+  const id = ++request;
+  $("status").textContent = "Считаю…";
+  try {
+    const r = await fetch(`${location.pathname.replace(/\/$/, "")}/data?year=${$("year").value}&form=${$("form").value}`);
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    if (id !== request) return;
+    render(d);
+    $("status").textContent = "";
+  } catch (e) {
+    if (id === request) $("status").textContent = "Не удалось загрузить данные, обновите страницу.";
+  }
+}
+for (let y = CURRENT; y >= 2020; y--)
+  $("year").add(new Option(y === CURRENT ? `${y} (неполный)` : y, y, y === CURRENT-1, y === CURRENT-1));
+$("year").onchange = $("form").onchange = load;
+load();
+</script>
+</body>
+</html>
