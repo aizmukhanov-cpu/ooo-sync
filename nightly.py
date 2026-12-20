@@ -4,7 +4,7 @@
   1. компании, зарегистрированные за вчера (и два дня перед ним);
   2. понемногу пропущенные дни с конца июня 2026;
   3. порция платежей в бюджет (седьмая часть компаний за ночь).
-Telegram не используется. Ответы 403/429 останавливают запросы к Минюсту до следующей ночи.
+Telegram не используется. С ключом --payments-only Минюст не запрашивается. Ответы 403/429 останавливают запросы к Минюсту до следующей ночи.
 """
 import json
 import os
@@ -40,7 +40,7 @@ def get_page(tin, page):
             with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=30) as r:
                 return json.load(r)
         except urllib.error.HTTPError as e:
-            if e.code in (403, 429) or attempt == 2:
+            if e.code in (403, 429, 451) or attempt == 2:
                 raise
         except Exception:
             if attempt == 2:
@@ -130,9 +130,11 @@ def sync_companies(conn, yesterday):
 
 def main():
     today = datetime.now(ZoneInfo("Asia/Bishkek")).date()
-    conn = psycopg2.connect(config.DATABASE_URL)
-    ok = sync_companies(conn, today - timedelta(days=1))
-    conn.close()
+    ok = True
+    if "--payments-only" not in sys.argv:       # PythonAnywhere: Минюст отвечает ему 451
+        conn = psycopg2.connect(config.DATABASE_URL)
+        ok = sync_companies(conn, today - timedelta(days=1))
+        conn.close()
 
     if today >= PAYMENTS_FROM:
         script = Path(__file__).with_name("refresh_tax.py")

@@ -96,6 +96,7 @@ body { background: #f3f4f6; font-size: 14px; }
 .main-table tbody tr:last-child td { border-bottom: none; }
 .main-table tbody tr:hover { background: #f5f7ff; cursor: pointer; }
 .name-cell { font-weight: 500; color: #111827; max-width: 300px; }
+.upd-cell { font-size: 11px; color: #9ca3af; }
 .tin-cell { font-family: monospace; font-size: 12px; color: #6b7280; white-space: nowrap; }
 .tax-cell { font-variant-numeric: tabular-nums; text-align: right; font-weight: 500; white-space: nowrap; }
 .tax-zero { color: #9ca3af; font-weight: 400; }
@@ -458,7 +459,7 @@ function renderTable(d) {
       : `<span class="tax-cell tax-zero">—</span>`;
     const txStr = r.tx_count > 0 ? r.tx_count : `<span class="text-muted">—</span>`;
     return `<tr onclick="showCompany('${r.tin}')">
-      <td><div class="name-cell" title="${esc(r.name_ru)}">${esc(r.name_ru||"—")}</div></td>
+      <td><div class="name-cell" title="${esc(r.name_ru)}">${esc(r.name_ru||"—")}</div>${r.tax_updated ? `<div class="upd-cell">платежи обновлены ${r.tax_updated}</div>` : ""}</td>
       <td class="tin-cell hide-mobile">${r.tin}</td>
       <td class="hide-mobile"><span class="lf-badge">${esc(LF[r.legal_form]||r.legal_form||"—")}</span></td>
       <td><span class="st-badge st-${r.state}">${ST[r.state]||r.state||"—"}</span></td>
@@ -518,6 +519,9 @@ function buildModal(data) {
     ["Руководитель", esc(c.executive||"—")],
     ["Дата рег.",    c.registration_date||"—"],
     ["Рег.номер",    esc(c.registration_number||"—")],
+    ["Реестр обновлён",   data.updated?.registry||"—"],
+    ["Платежи обновлены", data.updated?.taxes||"—"],
+    ["Выписка от",        data.updated?.extract||"—"],
     ["Статномер",    esc(c.stat_no||"—")],
   ].map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join("");
 

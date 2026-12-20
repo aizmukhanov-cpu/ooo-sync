@@ -372,7 +372,8 @@ def search():
             SELECT c.tin, c.name_ru, c.legal_form, c.state, c.executive,
                    c.registration_date,
                    COALESCE(t.total_som, 0)         AS tax_cur,
-                   COALESCE(t.transaction_count, 0) AS tx_count
+                   COALESCE(t.transaction_count, 0) AS tx_count,
+                   to_char(t.last_updated_at AT TIME ZONE 'Asia/Bishkek', 'DD.MM.YYYY') AS tax_updated
             {base}
             ORDER BY {order}
             LIMIT {PAGE_SIZE} OFFSET {offset}
@@ -441,7 +442,23 @@ def company_detail(tin):
             if mid_row else None
         )
 
+        # Когда последний раз обновлялись данные (пустые выписки не считаются)
+        cur.execute(
+            """
+            SELECT to_char((SELECT last_updated_at FROM ooo_companies WHERE tin = %s)
+                           AT TIME ZONE 'Asia/Bishkek', 'DD.MM.YYYY') AS registry,
+                   to_char((SELECT max(last_updated_at) FROM ooo_tax_payments WHERE tin = %s)
+                           AT TIME ZONE 'Asia/Bishkek', 'DD.MM.YYYY') AS taxes,
+                   to_char((SELECT fetched_at FROM ooo_registration_details WHERE tin = %s
+                              AND coalesce(address, ownership_form, oked_code) IS NOT NULL)
+                           AT TIME ZONE 'Asia/Bishkek', 'DD.MM.YYYY') AS extract
+            """,
+            (tin, tin, tin),
+        )
+        updated = dict(cur.fetchone())
+
         return jsonify({
+            "updated":      updated,
             "company":      clean_row(dict(comp)),
             "taxes":        taxes,
             "categories":   cats,
