@@ -52,7 +52,7 @@ def save(conn, year, batch):
                   transaction_count=EXCLUDED.transaction_count, last_updated_at=now()""", cats)
 
 
-def queue(conn, year, new_since):
+def queue(conn, year, new_since, new_first=False):
     with conn, conn.cursor() as cur:
         cur.execute("""SELECT tin FROM ooo_tax_payments WHERE year IN (%s, %s) AND total_som > 0
                        GROUP BY tin ORDER BY coalesce(sum(total_som) FILTER (WHERE year=%s), 0) DESC, tin""",
@@ -60,7 +60,8 @@ def queue(conn, year, new_since):
         payers = [r[0] for r in cur.fetchall()]
         cur.execute("SELECT tin FROM ooo_companies WHERE registration_date >= %s ORDER BY registration_date DESC", (new_since,))
         known = set(payers)
-        return payers + [r[0] for r in cur.fetchall() if r[0] not in known]
+        new = [r[0] for r in cur.fetchall() if r[0] not in known]
+        return new + payers if new_first else payers + new
 
 
 def check(conn, year):
@@ -78,6 +79,7 @@ def main():
     p.add_argument("--year", type=int, default=date.today().year)
     p.add_argument("--new-since", default=str(date.today() - timedelta(days=365)))
     p.add_argument("--slice", action="store_true")
+    p.add_argument("--new-first", action="store_true")
     p.add_argument("--check", action="store_true")
     args = p.parse_args()
     conn = psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=30)
@@ -86,7 +88,7 @@ def main():
 
     progress = Path(__file__).with_name(f"tax_progress_{args.year}.txt")
     done = set(progress.read_text().split()) if progress.exists() and not args.slice else set()
-    tins = [t for t in queue(conn, args.year, args.new_since) if t not in done]
+    tins = [t for t in queue(conn, args.year, args.new_since, args.new_first) if t not in done]
     if args.slice:
         tins = [t for t in tins if zlib.crc32(t.encode()) % 7 == date.today().weekday()]
     print(f"в очереди {len(tins)}, уже сделано {len(done)}", flush=True)

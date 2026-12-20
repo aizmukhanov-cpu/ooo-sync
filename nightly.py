@@ -3,7 +3,8 @@
 Ночное обновление (PythonAnywhere Scheduled Task, 20:00 UTC = 02:00 Бишкек):
   1. компании, зарегистрированные за вчера (и два дня перед ним);
   2. понемногу пропущенные дни с конца июня 2026;
-  3. порция платежей в бюджет (седьмая часть компаний за ночь).
+  3. порция платежей в бюджет (седьмая часть компаний за ночь);
+  4. по понедельникам — новые компании с сайта коллеги (import_new.py).
 Telegram не используется. С ключом --payments-only Минюст не запрашивается. Ответы 403/429 останавливают запросы к Минюсту до следующей ночи.
 """
 import json
@@ -135,6 +136,10 @@ def main():
         conn = psycopg2.connect(config.DATABASE_URL)
         ok = sync_companies(conn, today - timedelta(days=1))
         conn.close()
+
+    if today.weekday() == 0:
+        script = Path(__file__).with_name("import_new.py")
+        ok = subprocess.run([sys.executable, "-u", str(script)]).returncode == 0 and ok
 
     if today >= PAYMENTS_FROM:
         script = Path(__file__).with_name("refresh_tax.py")
