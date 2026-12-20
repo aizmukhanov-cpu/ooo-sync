@@ -10,6 +10,7 @@
 """
 import argparse, json, os, sys, time, urllib.error, urllib.request, zlib
 from collections import defaultdict
+from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -105,14 +106,20 @@ def main():
     batch, errors_in_row, limited, ok, failed, paid, stop = [], 0, 0, 0, 0, 0, None
 
     def flush():
-        nonlocal batch, conn
+        nonlocal batch
         if not batch:
             return
-        try:
-            save(conn, args.year, batch)
-        except psycopg2.OperationalError:          # Neon закрывает простаивающие соединения
-            conn = psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=30)
-            save(conn, args.year, batch)
+        for attempt in range(3):
+            try:
+                # Neon закрывает простаивающие соединения, поэтому на каждую порцию новое
+                with closing(psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=30)) as db:
+                    save(db, args.year, batch)
+                break
+            except (psycopg2.OperationalError, psycopg2.InterfaceError) as e:
+                if attempt == 2:
+                    raise
+                print(f"база: {e!r}, повторяю"[:200], flush=True)
+                time.sleep(30)
         if not args.slice:
             with progress.open("a") as f:
                 f.write("".join(f"{b[0]}\n" for b in batch))
