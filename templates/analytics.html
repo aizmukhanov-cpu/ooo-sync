@@ -42,7 +42,8 @@
   th, td { padding:6px 8px; border-bottom:1px solid #f3f4f6; text-align:left; }
   th { font-size:11px; color:var(--ink2); text-transform:uppercase; }
   .r { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
-  @media (max-width:600px) { .filters, main { padding-left:10px; padding-right:10px; } .row { grid-template-columns:minmax(0,1.5fr) minmax(0,.6fr) auto; gap:6px; } }
+  @media (max-width:600px) { .filters, main { padding-left:10px; padding-right:10px; } .row { grid-template-columns:minmax(0,1.5fr) minmax(0,.6fr) auto; gap:6px; }
+    .top th:nth-child(2), .top td:nth-child(2) { display:none; } .top th, .top td { padding:6px 4px; } .top th { font-size:10px; } }
 </style>
 </head>
 <body>
@@ -138,8 +139,8 @@ function render(d) {
     </div>
     ${card("Регистрации компаний по годам", `С 2015 года. * ${CURRENT}: после июня в базе загружено не всё`,
            columns(d.registrations.map(r => ({k:r.year, v:r.n})), num), true)}
-    ${card("20 крупнейших плательщиков", `${y}${part}`, `<div class="scroll"><table><thead><tr><th>Компания</th><th>ГКЭД</th>
-      <th class="r">Платежи, сом</th><th class="r">К прошлому году</th></tr></thead><tbody>` +
+    ${card("20 крупнейших плательщиков", `${y}${part}`, `<div class="scroll"><table class="top"><thead><tr><th>Компания</th><th>ГКЭД</th>
+      <th class="r">Платежи, сом</th><th class="r">${y === CURRENT ? "" : "К " + (y-1)}</th></tr></thead><tbody>` +
       d.top.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.code || "—")}</td><td class="r">${num(r.som)}</td>
         <td class="r">${growth(r.som, r.prev, y) || "—"}</td></tr>`).join("") + `</tbody></table></div>`, true)}
   </div>`;

@@ -36,6 +36,16 @@ REGION_SQL = """CASE
   ELSE r.region END"""
 
 
+# Одна буква в legal_form — обрезанное название формы (осталась последняя буква слова)
+FORM_SQL = """CASE
+  WHEN c.legal_form = 'е' THEN 'Учреждения'
+  WHEN c.legal_form = 'л' THEN 'Филиалы'
+  WHEN c.legal_form = 'о' THEN 'Представительства'
+  WHEN c.legal_form = 'а' THEN 'Общины'
+  WHEN length(coalesce(c.legal_form, '')) < 2 THEN 'не указана'
+  ELSE c.legal_form END"""
+
+
 def _section(division):
     n = int(division) if division and division.isdigit() else 0
     return next((name for lo, hi, name in SECTIONS if lo <= n <= hi), "Отрасль не указана")
@@ -99,7 +109,7 @@ def _collect(cur, year, only_ooo):
     out["categories"] = rows(f"""SELECT p.category AS name, sum(p.total_som) AS som, count(DISTINCT p.tin) AS payers
         FROM ooo_payment_categories p JOIN ooo_companies c USING (tin)
         WHERE p.year = %s {f} GROUP BY 1 ORDER BY 2 DESC""", (year,))
-    out["forms"] = rows("""SELECT coalesce(nullif(c.legal_form, ''), 'не указана') AS name,
+    out["forms"] = rows(f"""SELECT {FORM_SQL} AS name,
             sum(t.total_som) AS som, count(*) AS payers
         FROM ooo_tax_payments t JOIN ooo_companies c USING (tin)
         WHERE t.total_som > 0 AND t.year = %s GROUP BY 1 ORDER BY 2 DESC LIMIT 10""", (year,))
